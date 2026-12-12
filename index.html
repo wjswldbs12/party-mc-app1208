@@ -1,0 +1,3782 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2026 연말 우정 파티 MC 앱</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; overflow-x: hidden; transition: background-color 0.25s ease, color 0.25s ease; }
+
+    body.theme-party {
+      background: radial-gradient(circle at 20% 0%, #3b0d1e 0%, #240610 55%, #120208 100%);
+      color: #fdf6ec;
+      min-height: 100vh;
+    }
+    .party-card {
+      background: rgba(54, 13, 29, 0.82);
+      border: 1px solid rgba(245, 196, 81, 0.28);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(10px);
+    }
+    .party-gold-btn {
+      background: linear-gradient(135deg, #f5c451 0%, #d99b26 100%);
+      color: #240610;
+      font-weight: 800;
+      box-shadow: 0 4px 16px rgba(245, 196, 81, 0.35);
+    }
+    .party-gold-btn:active { transform: scale(0.98); }
+
+    body.theme-admin {
+      background: #ffffff;
+      color: #0f172a;
+      min-height: 100vh;
+    }
+    .admin-card {
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    .admin-subcard {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+    }
+
+    @keyframes partyBounce {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-14px) scale(1.08); }
+    }
+    .animate-party-bounce { animation: partyBounce 1.6s infinite ease-in-out; }
+    .animate-party-bounce-delay-1 { animation: partyBounce 1.6s 0.2s infinite ease-in-out; }
+    .animate-party-bounce-delay-2 { animation: partyBounce 1.6s 0.4s infinite ease-in-out; }
+
+    @keyframes envelopeReveal {
+      0% { transform: scale(0.88) rotateX(22deg); opacity: 0; }
+      65% { transform: scale(1.03) rotateX(0deg); opacity: 1; }
+      100% { transform: scale(1) rotateX(0deg); opacity: 1; }
+    }
+    .animate-envelope { animation: envelopeReveal 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    @keyframes sirenPulse {
+      0%, 100% { background-color: rgba(190, 18, 60, 0.28); box-shadow: 0 0 24px rgba(244, 63, 94, 0.55); }
+      50% { background-color: rgba(29, 78, 216, 0.28); box-shadow: 0 0 24px rgba(59, 130, 246, 0.55); }
+    }
+    .animate-siren { animation: sirenPulse 0.55s infinite; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
+  </style>
+</head>
+<body class="theme-party">
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[110] flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+  <div id="modal-container" class="fixed inset-0 z-[100] hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm"></div>
+
+  <script>
+    const STORAGE_KEY = 'party2026_1213_state_v3';
+    const ADMIN_KEY_STORAGE = 'party2026_1213_admin_key_v3';
+    const SESSION_STORAGE_KEY = 'party2026_1213_session_v3';
+    const ADMIN_RESET_KEYWORD = '초기화';
+    const FULL_PARTY_RESET_KEYWORD = '파티전체초기화';
+    const SHARE_PREFIX_BUNDLE = 'MC26-';
+    const SHARE_PREFIX_SNAPSHOT = 'P-';
+    const SHARE_PREFIX_REVEAL = 'R-';
+
+    const CATEGORIES_LIST = ['상식', '맞춤법', '드라마', '노래', '이모티콘', '커스텀'];
+
+    const QUIZ_BANK = {
+      상식: [
+        { q: '대한민국의 국보 제1호(2022년 일련번호 폐지 전 기준)는 무엇일까요?', options: ['숭례문', '흥인지문', '독립문', '첨성대'], answerIndex: 0, hint: '서울 중구에 위치한 조선 시대 한양 도성의 남쪽 정문입니다.' },
+        { q: '태양계에서 가장 큰 행성은 무엇일까요?', options: ['화성', '토성', '목성', '해왕성'], answerIndex: 2, hint: '거대한 대적점과 수많은 위성을 가진 가스 행성입니다.' },
+        { q: '세계에서 가장 넓은 면적을 가진 나라는?', options: ['캐나다', '중국', '미국', '러시아'], answerIndex: 3, hint: '유럽과 아시아 두 대륙에 걸쳐 있습니다.' },
+        { q: '1기압에서 순수한 물이 끓는 온도는 섭씨 몇 도일까요?', options: ['90도', '100도', '110도', '120도'], answerIndex: 1, hint: '세 자리 수의 시작입니다.' },
+        { q: '빛의 삼원색에 해당하지 않는 것은?', options: ['빨강', '초록', '노랑', '파랑'], answerIndex: 2, hint: 'RGB(Red, Green, Blue)를 떠올려 보세요.' },
+        { q: '세계에서 가장 깊은 바다 해구는 어디일까요?', options: ['마리아나 해구', '통가 해구', '필리핀 해구', '푸에르토리코 해구'], answerIndex: 0, hint: '태평양 서부에 위치하며 수심 약 11km에 달합니다.' },
+        { q: '한글을 창제한 조선의 제4대 왕은 누구일까요?', options: ['태종', '세종대왕', '세조', '정조'], answerIndex: 1, hint: '훈민정음을 반포하셨습니다.' },
+        { q: '원소기호 "Au"가 뜻하는 금속은 무엇일까요?', options: ['은', '구리', '금', '알루미늄'], answerIndex: 2, hint: '라틴어 Aurum에서 유래했습니다.' },
+        { q: '지구에서 가장 긴 강은 일반적으로 무엇으로 꼽힐까요?', options: ['아마존강', '나일강', '양쯔강', '메콩강'], answerIndex: 1, hint: '이집트 문명과 함께 알려진 아프리카의 강입니다.' }
+      ],
+      맞춤법: [
+        { q: '올바른 표준어 표기는 무엇일까요?', options: ['어의없다', '어이없다', '어리없다', '어여없다'], answerIndex: 1, hint: '맷돌 손잡이(어이)가 빠졌다는 말에서 유래했습니다.' },
+        { q: '오늘이 "며칠"인지 달력을 볼 때 올바른 표기는?', options: ['며칠', '몇일', '몇칠', '며칠째일'], answerIndex: 0, hint: '날짜를 셀 때는 소리 나는 대로 적습니다.' },
+        { q: '순식간에 지나갔다는 뜻의 올바른 맞춤법은?', options: ['금새', '금세', '금쎄', '금시에'], answerIndex: 1, hint: '"금시에"가 줄어든 말입니다.' },
+        { q: '오랜만에 반갑게 인사할 때 올바른 표현은?', options: ['오랜만이에요', '오랫만이에요', '오래간만이에요', '오랜만이예요'], answerIndex: 0, hint: '"오랜만에"가 표준어입니다.' },
+        { q: '어려움 없이 순조롭다는 뜻의 올바른 표기는?', options: ['문안하다', '무난하다', '무난히다', '문난하다'], answerIndex: 1, hint: '격식이나 시험 통과가 무난하다고 할 때 씁니다.' },
+        { q: '내일 모레 다시 만나자는 인사말로 맞는 것은?', options: ['내일 뵈어요', '내일 봬요', '내일 뵈요', '내일 봬어요'], answerIndex: 1, hint: '"뵈어요"의 준말은 "봬요"입니다.' },
+        { q: '일부러 그러지 않았다는 뜻의 올바른 표기는?', options: ['구지', '굳이', '굿이', '구디'], answerIndex: 1, hint: '받침 "ㄷ"을 사용합니다.' },
+        { q: '생각보다 훨씬 크다는 뜻의 올바른 표현은?', options: ['어마어마하다', '엄마엄마하다', '어마어마흐다', '엄청나다다'], answerIndex: 0, hint: '감탄을 나타내는 부사/형용사입니다.' },
+        { q: '분위기가 한껏 고조될 때 올바른 표기는?', options: ['고조되다', '고조돼다', '고조되여', '고조되엇다'], answerIndex: 0, hint: '"되다"와 "돼다(되어)"를 구분해 보세요.' }
+      ],
+      드라마: [
+        { q: '영화 <관상>에서 수양대군이 김내경에게 남긴 명대사는?', options: ['내가 왕이 될 상인가?', '모히또 가서 몰디브나 한잔할까?', '살아있네~', '어이가 없네?'], answerIndex: 0, hint: '관상가 이야기가 중심인 사극 영화입니다.' },
+        { q: '드라마 <도깨비>에서 김신이 도깨비 신부에게 부탁한 것은?', options: ['가슴의 검을 뽑아달라', '바다를 건너달라', '첫눈을 멈춰달라', '도깨비불을 꺼달라'], answerIndex: 0, hint: '불멸의 삶을 끝낼 수 있는 열쇠입니다.' },
+        { q: '넷플릭스 시리즈 <오징어 게임>의 총 참가자 수는?', options: ['100명', '246명', '456명', '999명'], answerIndex: 2, hint: '성기훈의 참가 번호이기도 합니다.' },
+        { q: '영화 <베테랑>에서 유아인이 남긴 유명한 대사는?', options: ['지금 내가 우스워 보여?', '어이가 없네?', '너나 잘하세요', '의리!'], answerIndex: 1, hint: '실소와 함께 나온 대사입니다.' },
+        { q: '드라마 <응답하라 1988>의 배경이 된 서울 동네 이름은?', options: ['쌍문동', '연남동', '성수동', '이태원동'], answerIndex: 0, hint: '덕선이, 택이, 정환이, 선우, 동룡이가 살던 곳입니다.' },
+        { q: '영화 <기생충>에서 기택네 가족이 반지하에서 탈출하려던 상징적 물건은?', options: ['수석(바위)', '피자박스', '우산', '금고'], answerIndex: 0, hint: '민혁이 선물로 가져온 돌입니다.' },
+        { q: '드라마 <더 글로리>에서 문동은이 복수를 준비하며 기다린 계절은?', options: ['가장 더운 여름', '첫눈 오는 겨울', '벚꽃 피는 봄', '단풍 지는 가을'], answerIndex: 0, hint: '가해자들이 가장 무너지는 순간을 노렸습니다.' },
+        { q: '영화 <범죄와의 전쟁>에서 최익현이 자주 외치던 유행어는?', options: ['살아있네~', '대박사건!', '인생은 한 방이야', '끝났어!'], answerIndex: 0, hint: '부산 배경의 느와르 코미디 명대사입니다.' }
+      ],
+      노래: [
+        { q: '연말 캐롤의 대표곡 "All I Want For Christmas Is You"를 부른 가수는?', options: ['아리아나 그란데', '머라이어 캐리', '셀린 디온', '휘트니 휴스턴'], answerIndex: 1, hint: '매년 12월이면 빌보드 차트를 역주행하는 여왕입니다.' },
+        { q: '2010년 3단 고음으로 큰 사랑을 받은 아이유의 곡은?', options: ['너랑 나', '좋은 날', '분홍신', '밤편지'], answerIndex: 1, hint: '"나는요 오빠가 좋은걸~" 가사로 유명합니다.' },
+        { q: '봄 시즌송의 대명사 "벚꽃 엔딩"을 부른 그룹은?', options: ['버스커 버스커', '10CM', '어반자카파', '잔나비'], answerIndex: 0, hint: '장범준이 속한 밴드입니다.' },
+        { q: '뉴진스(NewJeans)의 데뷔 곡 중 하나가 아닌 것은?', options: ['Attention', 'Hype Boy', 'Cookie', 'Supernova'], answerIndex: 3, hint: '2022년 여름 데뷔 앨범 수록곡들을 떠올려 보세요.' },
+        { q: '윤종신의 대표 이별 발라드곡 제목은?', options: ['좋니', '오르막길', '본능적으로', '환생'], answerIndex: 0, hint: '2017년 월간 윤종신으로 큰 사랑을 받았습니다.' },
+        { q: '성시경의 대표적인 겨울/발라드 명곡 중 하나는?', options: ['거리에서', '너의 모든 순간', '두 사람', '모두 맞습니다'], answerIndex: 3, hint: '모두 성시경의 대표곡이지만 힌트는 "다 정답급 명곡"입니다!' },
+        { q: '소녀시대의 2009년 히트곡으로 다리 춤이 유명했던 곡은?', options: ['Gee', '소원을 말해봐', '다시 만난 세계', 'I GOT A BOY'], answerIndex: 0, hint: '반짝이 스키니진이 트레이드마크였습니다.' },
+        { q: '방탄소년단(BTS)의 첫 빌보드 핫100 1위 영어 싱글은?', options: ['Dynamite', 'Butter', 'Permission to Dance', 'Boy With Luv'], answerIndex: 0, hint: '레트로 디스코 팝 장르의 곡입니다.' }
+      ],
+      이모티콘: [
+        { q: '🎄🎅🦌🎁❄️ 이모티콘이 뜻하는 날은?', options: ['설날', '크리스마스', '추석', '할로윈'], answerIndex: 1, hint: '12월 25일 연말 대표 기념일입니다.' },
+        { q: '🦁👑🌅 이모티콘으로 표현된 디즈니 작품은?', options: ['알라딘', '라이온 킹', '미녀와 야수', '정글북'], answerIndex: 1, hint: '사바나의 왕 심바가 주인공입니다.' },
+        { q: '🕷️🕸️🧑🏻🏙️ 이모티콘이 가리키는 히어로는?', options: ['배트맨', '스파이더맨', '아이언맨', '토르'], answerIndex: 1, hint: '거미줄을 쏘며 빌딩 숲을 날아다닙니다.' },
+        { q: '🚢🧊💔🎶 이모티콘으로 떠오르는 1997년 영화는?', options: ['타이타닉', '포세이돈', '인터스텔라', '인셉션'], answerIndex: 0, hint: '대서양을 항해하던 초호화 여객선 이야기입니다.' },
+        { q: '🧙‍♂️⚡🦉🏰 이모티콘이 상징하는 판타지 시리즈는?', options: ['반지의 제왕', '해리 포터', '나니아 연대기', '신비한 동물사전'], answerIndex: 1, hint: '호그와트 마법학교와 번개 흉터가 떠오릅니다.' },
+        { q: '🍕🧀🍅🇮🇹 이모티콘이 뜻하는 음식과 나라는?', options: ['이탈리아 피자', '스페인 파에야', '프랑스 크루아상', '일본 라멘'], answerIndex: 0, hint: '치즈와 토마토 소스가 어우러진 대표 음식입니다.' },
+        { q: '🎤🎶🏆🇰🇷 이모티콘이 나타내는 키워드는?', options: ['K-POP 열풍', '올림픽 금메달', '월드컵 우승', '영화제 대상'], answerIndex: 0, hint: '전 세계 음악 차트를 휩쓰는 한국 대중음악입니다.' },
+        { q: '🥂🎉🥳📅 (12/13) 이모티콘이 의미하는 오늘의 이벤트는?', options: ['2026 연말 우정 파티', '여름 캠핑', '봄 소풍', '가을 운동회'], answerIndex: 0, hint: '우리가 함께 모인 12월 13일 밤입니다!' }
+      ],
+      커스텀: [
+        { q: '[커스텀 기본틀] 2026년 12월 13일 연말 우정 파티의 핵심 주제는?', options: ['우리들의 우정과 추억', '기말고사 벼락치기', '출근길 지옥철', '겨울잠 자기'], answerIndex: 0, hint: '관리자가 자유롭게 수정할 수 있는 커스텀 퀴즈 기본틀입니다.' },
+        { q: '[커스텀 기본틀] 파티에서 가장 먼저 건배를 제의해야 할 사람은?', options: ['오늘의 MC/진행자', '가장 늦게 온 사람', '안주 담당', '사진 촬영 담당'], answerIndex: 0, hint: '원하는 질문과 보기로 수정해 사용해 보세요.' },
+        { q: '[커스텀 기본틀] 2027년 새해에 우리가 꼭 이루고 싶은 소원은?', options: ['건강과 행복, 그리고 또 모이기', '알람 없이 늦잠 자기', '로또 1등 당첨', '전부 다!'], answerIndex: 3, hint: '커스텀 탭에서 문항과 정답을 직접 바꿀 수 있습니다.' }
+      ]
+    };
+
+    function generateUniqueCode(existingCodes = []) {
+      const used = new Set(existingCodes.map(String));
+      let code = '';
+      let guard = 0;
+      do {
+        code = String(Math.floor(1000 + Math.random() * 9000));
+        guard++;
+      } while (used.has(code) && guard < 5000);
+      return code;
+    }
+
+    function createDefaultMembers() {
+      const used = [];
+      return [1, 2, 3, 4, 5].map((n) => {
+        const code = generateUniqueCode(used);
+        used.push(code);
+        return { id: `m${n}`, name: `멤버${n}`, code };
+      });
+    }
+
+    function pickRandomMemberId(members, excludeId = '') {
+      const pool = members.filter((m) => m.id !== excludeId);
+      const list = pool.length > 0 ? pool : members;
+      if (!list || list.length === 0) return '';
+      return list[Math.floor(Math.random() * list.length)].id;
+    }
+
+    function allocate100Points(totalQuestions) {
+      const n = Math.max(1, Number(totalQuestions) || 1);
+      const base = Math.floor(100 / n);
+      const rem = 100 % n;
+      return Array.from({ length: n }, (_, i) => base + (i < rem ? 1 : 0));
+    }
+
+    function buildGoldenBellQuestions(selectedCategories, countsByCat) {
+      const activeCats = selectedCategories.length > 0 ? selectedCategories : ['상식'];
+      const rawItems = [];
+
+      activeCats.forEach((cat) => {
+        const count = Math.max(1, Number(countsByCat[cat] ?? 1));
+        const bank = (cat === '커스텀' && partyState?.goldenBell?.customBank?.length > 0)
+          ? partyState.goldenBell.customBank
+          : (QUIZ_BANK[cat] || QUIZ_BANK['상식']);
+
+        for (let i = 0; i < count; i++) {
+          const src = bank[i % bank.length];
+          rawItems.push({
+            id: `q_${cat}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+            category: cat,
+            q: src.q,
+            options: [...src.options],
+            answerIndex: src.answerIndex ?? 0,
+            hint: src.hint || '집중해서 추리해 보세요!'
+          });
+        }
+      });
+
+      const pts = allocate100Points(rawItems.length);
+      return rawItems.map((item, idx) => ({
+        ...item,
+        points: pts[idx]
+      }));
+    }
+
+    function createInitialPartyState() {
+      const members = createDefaultMembers();
+      const defaultCounts = { 상식: 3, 맞춤법: 2, 드라마: 0, 노래: 0, 이모티콘: 0, 커스텀: 0 };
+      const initialQs = buildGoldenBellQuestions(['상식', '맞춤법'], defaultCounts);
+
+      return {
+        seq: 1,
+        updatedAt: Date.now(),
+        partyDate: '2026-12-13',
+        partyTitle: '2026 연말 우정 파티',
+        isOpen: false,
+        versionName: '',
+        partyCode: '',
+        versionHistory: [],
+        members,
+
+        awards: {
+          categories: [
+            {
+              id: 'cat1',
+              title: '2026 올해의 텐션왕상',
+              desc: '파티 분위기를 가장 뜨겁게 끌어올린 에너지 메이커!',
+              candidates: members.map((m) => m.id),
+              multiVote: false,
+              allowSelfVote: false,
+              presenterMode: 'random',
+              presenterId: pickRandomMemberId(members)
+            },
+            {
+              id: 'cat2',
+              title: '2026 베스트 리액션 & 센스상',
+              desc: '순발력과 센스 넘치는 리액션으로 웃음을 준 멤버!',
+              candidates: members.map((m) => m.id),
+              multiVote: false,
+              allowSelfVote: false,
+              presenterMode: 'random',
+              presenterId: pickRandomMemberId(members)
+            }
+          ],
+          votingOpen: false,
+          votingClosed: false,
+          votes: {},
+          revealCode: '',
+          revealedCategories: {}
+        },
+
+        goldenBell: {
+          status: 'idle',
+          selectedCategories: ['상식', '맞춤법'],
+          categoryCounts: { ...defaultCounts },
+          customBank: [...QUIZ_BANK['커스텀']],
+          timeLimitSec: 25,
+          mode: 'team',
+          separateMcId: '',
+          teams: {
+            A: [members[0].id, members[1].id],
+            B: [members[2].id, members[3].id, members[4].id]
+          },
+          representatives: {
+            A: members[0].id,
+            B: members[2].id
+          },
+          repReady: {
+            A: false,
+            B: false
+          },
+          questions: initialQs,
+          currentIdx: 0,
+          showAnswer: false,
+          timer: { running: false, startedAt: 0, durationSec: 25, remainingSec: 25 },
+          scores: {},
+          playerAnswers: {},
+          manualWinningTeam: '',
+          benefits: {
+            hint: { maxPerTeam: 2, used: { A: 0, B: 0 }, activeHint: false },
+            extraTime: { maxPerTeam: 2, used: { A: 0, B: 0 }, bonusSec: 10 },
+            twoAnswers: { maxPerTeam: 1, used: { A: 0, B: 0 }, activeTeam: '' }
+          }
+        },
+
+        wink: {
+          status: 'idle',
+          winkerCount: 1,
+          hostDeviceName: '파티 메인 화면',
+          roundSec: 180,
+          timer: { running: false, startedAt: 0, durationSec: 180, remainingSec: 180 },
+          winkers: [],
+          aliveIds: members.map((m) => m.id),
+          sirenVotes: {},
+          checkedBy: {},
+          publicAnnouncement: null
+        },
+
+        mafia: {
+          status: 'idle',
+          mafiaCount: 1,
+          useDoctor: true,
+          usePolice: true,
+          daySec: 120,
+          timer: { running: false, startedAt: 0, durationSec: 120, remainingSec: 120 },
+          dayNumber: 1,
+          roles: {},
+          aliveIds: members.map((m) => m.id),
+          nightActions: {
+            mafiaTarget: '',
+            doctorTarget: '',
+            policeTarget: '',
+            submittedBy: {}
+          },
+          dayPhase: {
+            nonSuspectIds: [],
+            executeTargetId: '',
+            yesVotes: 0,
+            noVotes: 0
+          },
+          logs: [],
+          winner: ''
+        }
+      };
+    }
+
+    let session = { role: null, uid: null };
+    let partyState = createInitialPartyState();
+
+    const uiState = {
+      loginTab: 'player',
+      selectedLoginMemberId: '',
+      loginCodeInput: '',
+      showLoginCode: false,
+      adminKeyInput: '',
+      showForgotAdminKey: false,
+      adminResetKeywordInput: '',
+      activeTab: 'awards',
+      adminSubTab: 'control',
+      adminVersionInput: '',
+      joinPartyCodeInput: '',
+      fullResetKeywordInput: '',
+      showFullResetBox: false,
+
+      passDeviceMode: false,
+      passDeviceReason: '',
+      passCodeInput: '',
+
+      tempAwardSelections: {},
+      revealCodeInput: '',
+
+      customForm: {
+        q: '',
+        opt0: '',
+        opt1: '',
+        opt2: '',
+        opt3: '',
+        answerIndex: 0,
+        hint: ''
+      },
+
+      winkSelectedTargetId: '',
+      winkVerifyCodeInput: '',
+
+      syncStatus: 'local-only',
+      connectedPeersCount: 0
+    };
+
+    /*************************************************************************
+     * 외부 웹사이트/도구 없이 동작하는 로컬·패킷 동기화 엔진
+     *************************************************************************/
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBivsyMyTnLgrfxAgB6F2Gxp4RmlhDwkW8",
+      authDomain: "party-mc-2026.firebaseapp.com",
+      databaseURL: "https://party-mc-2026-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "party-mc-2026",
+      storageBucket: "party-mc-2026.firebasestorage.app",
+      messagingSenderId: "80164612100",
+      appId: "1:80164612100:web:d5ca349f4099a49d606d51"
+    };
+    const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+    const encKey = (k) => String(k).replace(/[.$#\[\]\/%]/g, (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+    const decKey = (k) => k.replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    // 상태 객체 -> { 경로: 값 } (배열/빈 객체는 문자열로 보존)
+    function flatten(o, prefix, out) {
+      Object.keys(o).forEach((k) => {
+        const v = o[k];
+        const p = prefix ? prefix + '/' + encKey(k) : encKey(k);
+        if (v === undefined || v === null) return;
+        if (Array.isArray(v)) out[p] = '\u0001A' + JSON.stringify(v);
+        else if (isObj(v)) { if (Object.keys(v).length) flatten(v, p, out); else out[p] = '\u0001O'; }
+        else out[p] = v;
+      });
+      return out;
+    }
+    function unflatten(flat) {
+      const root = {};
+      Object.keys(flat).forEach((p) => {
+        const parts = p.split('/').map(decKey);
+        let cur = root;
+        parts.slice(0, -1).forEach((k) => { if (!isObj(cur[k])) cur[k] = {}; cur = cur[k]; });
+        const v = flat[p];
+        cur[parts[parts.length - 1]] = typeof v === 'string' && v.startsWith('\u0001A') ? JSON.parse(v.slice(2)) : (v === '\u0001O' ? {} : v);
+      });
+      return root;
+    }
+    function decodeTree(val, out, prefix) {
+      Object.keys(val || {}).forEach((k) => {
+        const p = prefix ? prefix + '/' + k : k;
+        if (val[k] && typeof val[k] === 'object') decodeTree(val[k], out, p); else out[p] = val[k];
+      });
+      return out;
+    }
+    let gbRevealAt = 0, gbRevealQ = '';
+    const SyncEngine = {
+      bc: null, db: null, last: null, q: Promise.resolve(), busy: 0, pending: null, dirty: false, adminKey: null, wasConnected: false,
+      init() {
+        try {
+          firebase.initializeApp(FIREBASE_CONFIG);
+          this.db = firebase.database();
+          this.stateRef = this.db.ref('party/state');
+          this.stateRef.on('value', (s) => this.onSnap(s.val()), () => showToast('데이터 읽기 실패: Firebase 규칙을 확인하세요.', 'error'));
+          this.db.ref('party/adminKey').on('value', (s) => { this.adminKey = s.val(); if (!session.role) render(); });
+          this.db.ref('.info/connected').on('value', (s) => {
+            if (s.val()) this.wasConnected = true;
+            else if (this.wasConnected) showToast('연결이 끊겼습니다. 자동으로 재연결을 시도합니다.', 'warn');
+          });
+          document.addEventListener('focusout', () => setTimeout(() => {
+            if (this.dirty && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) { this.dirty = false; render(); }
+          }, 50));
+        } catch (e) {
+          showToast('Firebase 연결 실패: 이 기기에서만 동작합니다.', 'warn');
+        }
+      },
+      onSnap(val) {
+        if (!val) { this.last = null; return; }
+        if (this.busy) { this.pending = val; return; }
+        this.apply(val);
+      },
+      apply(val) {
+        const data = unflatten(decodeTree(val, {}, ''));
+        if (JSON.stringify(data) === JSON.stringify(this.last)) return;
+        this.last = JSON.parse(JSON.stringify(data));
+        partyState = JSON.parse(JSON.stringify(data));
+        if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) { this.dirty = true; return; }
+        render();
+      },
+      broadcast(next) {
+        partyState = next;
+        next.updatedAt = Date.now();
+        if (!this.db) return;
+        const nb = JSON.parse(JSON.stringify(next));
+        const newFlat = flatten(nb, '', {});
+        const oldFlat = this.last ? flatten(this.last, '', {}) : null;
+        let useSet = !oldFlat;
+        const upd = {};
+        if (oldFlat) {
+          Object.keys(newFlat).forEach((p) => { if (oldFlat[p] !== newFlat[p]) upd[p] = newFlat[p]; });
+          Object.keys(oldFlat).forEach((p) => { if (!(p in newFlat)) upd[p] = null; });
+          const ps = Object.keys(upd);
+          useSet = ps.some((p) => ps.some((o) => o !== p && o.startsWith(p + '/')));
+        }
+        this.last = nb;
+        this.busy++;
+        this.q = this.q.then(async () => {
+          try {
+            if (useSet) await this.stateRef.set(newFlat ? this.nest(newFlat) : null);
+            else if (Object.keys(upd).length) await this.stateRef.update(upd);
+          } catch (e) {
+            showToast('저장 실패: 네트워크 또는 Firebase 규칙을 확인하세요.', 'error');
+            this.last = null;
+            try { const s = await this.stateRef.get(); if (s.exists()) this.pending = s.val(); } catch (_) {}
+          }
+        }).then(() => {
+          if (--this.busy === 0 && this.pending) { const p = this.pending; this.pending = null; this.apply(p); }
+        });
+      },
+      nest(flat) {
+        const root = {};
+        Object.keys(flat).forEach((p) => {
+          const parts = p.split('/');
+          let cur = root;
+          parts.slice(0, -1).forEach((k) => { if (!isObj(cur[k])) cur[k] = {}; cur = cur[k]; });
+          cur[parts[parts.length - 1]] = flat[p];
+        });
+        return root;
+      },
+      async setAdminKey(k) { await this.db.ref('party/adminKey').set(k); this.adminKey = k; },
+      async clearAdminKey() { try { await this.db.ref('party/adminKey').remove(); } catch (_) {} this.adminKey = null; }
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const map = {
+        info: 'bg-slate-900 text-white border border-slate-700',
+        success: 'bg-emerald-600 text-white border border-emerald-400',
+        warn: 'bg-amber-400 text-slate-950 font-bold border border-amber-200',
+        error: 'bg-rose-600 text-white border border-rose-400'
+      };
+      el.className = `${map[type] || map.info} px-4 py-3 rounded-xl shadow-xl text-sm text-center transition-all duration-300 pointer-events-auto`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function openModal(innerHtml) {
+      const modal = document.getElementById('modal-container');
+      const surface = session.role === 'admin'
+        ? 'bg-white text-slate-900 border border-slate-200'
+        : 'bg-[#2d0c19] text-[#fdf6ec] border border-amber-400/40';
+      modal.innerHTML = `<div class="w-full max-w-md rounded-2xl p-6 shadow-2xl ${surface}">${innerHtml}</div>`;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('modal-container');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      modal.innerHTML = '';
+    }
+
+    function copyTextFallback(text, label = '코드') {
+      if (!text) {
+        showToast('복사할 내용이 없습니다.', 'warn');
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast(`${label}가 복사되었습니다!`, 'success');
+        }).catch(() => execCopy(text, label));
+      } else {
+        execCopy(text, label);
+      }
+    }
+
+    function execCopy(text, label) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(`${label}가 복사되었습니다!`, 'success');
+      } catch (_) {
+        showToast('복사에 실패했습니다.', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function playSirenSound() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        const now = ctx.currentTime;
+        osc.frequency.setValueAtTime(540, now);
+        osc.frequency.linearRampToValueAtTime(980, now + 0.35);
+        osc.frequency.linearRampToValueAtTime(540, now + 0.7);
+        osc.frequency.linearRampToValueAtTime(980, now + 1.05);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 1.2);
+      } catch (_) {}
+    }
+
+    function encodePayload(obj) {
+      const bytes = new TextEncoder().encode(JSON.stringify(obj));
+      let bin = '';
+      bytes.forEach((b) => (bin += String.fromCharCode(b)));
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function decodePayload(str) {
+      try {
+        let b64 = (str || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return JSON.parse(new TextDecoder().decode(bytes));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function getRemainingSeconds(timerObj) {
+      if (!timerObj) return 0;
+      if (!timerObj.running) return Math.max(0, Math.ceil(timerObj.remainingSec ?? timerObj.durationSec ?? 0));
+      const elapsed = (Date.now() - timerObj.startedAt) / 1000;
+      return Math.max(0, Math.ceil((timerObj.durationSec || 0) - elapsed));
+    }
+
+    function updateLocalTimerDOM() {
+      document.querySelectorAll('[data-timer-type]').forEach((el) => {
+        const type = el.getAttribute('data-timer-type');
+        let sec = 0;
+        if (type === 'goldenbell') sec = getRemainingSeconds(partyState.goldenBell.timer);
+        if (type === 'wink') sec = getRemainingSeconds(partyState.wink.timer);
+        if (type === 'mafia') sec = getRemainingSeconds(partyState.mafia.timer);
+        const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+        const ss = String(sec % 60).padStart(2, '0');
+        el.textContent = `${mm}:${ss}`;
+      });
+    }
+
+    function saveSession() {
+      try { sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session)); } catch (_) {}
+    }
+
+    function buildDefaultPartyRulesFallback() {
+      const base = createInitialPartyState();
+      return {
+        seq: 1,
+        partyDate: base.partyDate,
+        partyTitle: base.partyTitle,
+        members: base.members.map((m) => ({ ...m })),
+        awards: {
+          ...base.awards,
+          categories: base.awards.categories.map((c) => ({
+            ...c,
+            candidates: [...(c.candidates || [])]
+          })),
+          votes: {},
+          revealCode: '',
+          revealedCategories: {}
+        },
+        goldenBell: {
+          ...base.goldenBell,
+          selectedCategories: [...base.goldenBell.selectedCategories],
+          categoryCounts: { ...base.goldenBell.categoryCounts },
+          customBank: base.goldenBell.customBank.map((q) => ({ ...q, options: [...q.options] })),
+          teams: { A: [...base.goldenBell.teams.A], B: [...base.goldenBell.teams.B] },
+          representatives: { ...base.goldenBell.representatives },
+          repReady: { A: false, B: false },
+          questions: buildGoldenBellQuestions(base.goldenBell.selectedCategories, base.goldenBell.categoryCounts),
+          currentIdx: 0,
+          showAnswer: false,
+          scores: {},
+          playerAnswers: {},
+          manualWinningTeam: '',
+          benefits: JSON.parse(JSON.stringify(base.goldenBell.benefits))
+        },
+        wink: {
+          ...base.wink,
+          status: 'idle',
+          winkers: [],
+          aliveIds: base.members.map((m) => m.id),
+          sirenVotes: {},
+          checkedBy: {},
+          publicAnnouncement: null
+        },
+        mafia: {
+          ...base.mafia,
+          status: 'idle',
+          dayNumber: 1,
+          roles: {},
+          aliveIds: base.members.map((m) => m.id),
+          nightActions: { mafiaTarget: '', doctorTarget: '', policeTarget: '', submittedBy: {} },
+          dayPhase: { nonSuspectIds: [], executeTargetId: '', yesVotes: 0, noVotes: 0 },
+          logs: [],
+          winner: ''
+        }
+      };
+    }
+
+    function applyDefaultRulesFallback(reasonText = '기본 규칙 폴백이 적용되었습니다.', shouldBroadcast = true) {
+      const fb = buildDefaultPartyRulesFallback();
+      const preserveOpenMeta = {
+        isOpen: Boolean(partyState.isOpen),
+        versionName: partyState.versionName || '기본규칙_v1',
+        partyCode: partyState.partyCode || '',
+        versionHistory: Array.isArray(partyState.versionHistory) ? [...partyState.versionHistory] : []
+      };
+
+      partyState = {
+        ...fb,
+        ...preserveOpenMeta,
+        seq: (Number(partyState.seq) || 1) + 1,
+        updatedAt: Date.now()
+      };
+
+      if (session.role === 'player' && !partyState.members.some((m) => m.id === session.uid)) {
+        session = { role: 'player', uid: partyState.members[0]?.id || null };
+        saveSession();
+      }
+
+      if (shouldBroadcast) {
+        SyncEngine.broadcast(partyState);
+      } else {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(partyState)); } catch (_) {}
+      }
+      showToast(reasonText, 'info');
+      render();
+    }
+
+    function ensureValidPartyStateWithFallback(candidate) {
+      const fallback = buildDefaultPartyRulesFallback();
+      if (!candidate || typeof candidate !== 'object') {
+        return { state: fallback, usedFallback: true, reason: '데이터가 비어 있어 기본 규칙으로 복구했습니다.' };
+      }
+
+      const validMembers = Array.isArray(candidate.members) && candidate.members.length >= 2
+        ? candidate.members.map((m, idx) => ({
+            id: String(m.id || `m${idx + 1}`),
+            name: String(m.name || `멤버${idx + 1}`).trim() || `멤버${idx + 1}`,
+            code: /^\d{4}$/.test(String(m.code || '').trim()) ? String(m.code).trim() : fallback.members[idx % fallback.members.length].code
+          }))
+        : fallback.members;
+
+      const memberIds = new Set(validMembers.map((m) => m.id));
+      const rawCats = Array.isArray(candidate.awards?.categories) && candidate.awards.categories.length > 0
+        ? candidate.awards.categories
+        : fallback.awards.categories;
+
+      const validCats = rawCats.map((c, i) => {
+        const cands = Array.isArray(c.candidates) ? c.candidates.filter((id) => memberIds.has(id)) : [];
+        const presenterId = memberIds.has(c.presenterId) ? c.presenterId : pickRandomMemberId(validMembers);
+        return {
+          id: String(c.id || `cat${i + 1}`),
+          title: String(c.title || `시상 부문 #${i + 1}`),
+          desc: String(c.desc || '연말 우정 파티 시상 부문입니다.'),
+          candidates: cands.length > 0 ? cands : validMembers.map((m) => m.id),
+          multiVote: Boolean(c.multiVote),
+          allowSelfVote: Boolean(c.allowSelfVote),
+          presenterMode: c.presenterMode === 'manual' ? 'manual' : 'random',
+          presenterId
+        };
+      });
+
+      const gbRaw = candidate.goldenBell || {};
+      const selCats = Array.isArray(gbRaw.selectedCategories) && gbRaw.selectedCategories.length > 0
+        ? gbRaw.selectedCategories.filter((c) => CATEGORIES_LIST.includes(c))
+        : fallback.goldenBell.selectedCategories;
+      const finalSelCats = selCats.length > 0 ? selCats : ['상식'];
+      const counts = { ...fallback.goldenBell.categoryCounts, ...(gbRaw.categoryCounts || {}) };
+      const qs = Array.isArray(gbRaw.questions) && gbRaw.questions.length > 0
+        ? gbRaw.questions
+        : buildGoldenBellQuestions(finalSelCats, counts);
+
+      const usedFallback = !(Array.isArray(candidate.members) && candidate.members.length >= 2)
+        || !(Array.isArray(candidate.awards?.categories) && candidate.awards.categories.length > 0);
+
+      const merged = {
+        ...fallback,
+        ...candidate,
+        seq: Number(candidate.seq) || 1,
+        partyDate: candidate.partyDate || fallback.partyDate,
+        partyTitle: candidate.partyTitle || fallback.partyTitle,
+        isOpen: Boolean(candidate.isOpen),
+        versionName: String(candidate.versionName || ''),
+        partyCode: String(candidate.partyCode || ''),
+        versionHistory: Array.isArray(candidate.versionHistory) ? candidate.versionHistory : [],
+        members: validMembers,
+        awards: {
+          ...fallback.awards,
+          ...(candidate.awards || {}),
+          categories: validCats,
+          votes: candidate.awards?.votes && typeof candidate.awards.votes === 'object' ? candidate.awards.votes : {},
+          revealCode: String(candidate.awards?.revealCode || ''),
+          revealedCategories: candidate.awards?.revealedCategories && typeof candidate.awards.revealedCategories === 'object'
+            ? candidate.awards.revealedCategories
+            : {}
+        },
+        goldenBell: {
+          ...fallback.goldenBell,
+          ...gbRaw,
+          selectedCategories: finalSelCats,
+          categoryCounts: counts,
+          customBank: Array.isArray(gbRaw.customBank) && gbRaw.customBank.length > 0 ? gbRaw.customBank : fallback.goldenBell.customBank,
+          questions: qs,
+          teams: {
+            A: (gbRaw.teams?.A || []).filter((id) => memberIds.has(id)),
+            B: (gbRaw.teams?.B || []).filter((id) => memberIds.has(id))
+          },
+          representatives: {
+            A: memberIds.has(gbRaw.representatives?.A) ? gbRaw.representatives.A : (validMembers[0]?.id || ''),
+            B: memberIds.has(gbRaw.representatives?.B) ? gbRaw.representatives.B : (validMembers[1]?.id || validMembers[0]?.id || '')
+          },
+          repReady: { A: Boolean(gbRaw.repReady?.A), B: Boolean(gbRaw.repReady?.B) },
+          scores: gbRaw.scores && typeof gbRaw.scores === 'object' ? gbRaw.scores : {},
+          playerAnswers: gbRaw.playerAnswers && typeof gbRaw.playerAnswers === 'object' ? gbRaw.playerAnswers : {}
+        },
+        wink: {
+          ...fallback.wink,
+          ...(candidate.wink || {}),
+          aliveIds: Array.isArray(candidate.wink?.aliveIds) && candidate.wink.aliveIds.length > 0
+            ? candidate.wink.aliveIds.filter((id) => memberIds.has(id))
+            : validMembers.map((m) => m.id),
+          winkers: Array.isArray(candidate.wink?.winkers) ? candidate.wink.winkers.filter((id) => memberIds.has(id)) : [],
+          sirenVotes: candidate.wink?.sirenVotes && typeof candidate.wink.sirenVotes === 'object' ? candidate.wink.sirenVotes : {},
+          checkedBy: candidate.wink?.checkedBy && typeof candidate.wink.checkedBy === 'object' ? candidate.wink.checkedBy : {}
+        },
+        mafia: {
+          ...fallback.mafia,
+          ...(candidate.mafia || {}),
+          aliveIds: Array.isArray(candidate.mafia?.aliveIds) && candidate.mafia.aliveIds.length > 0
+            ? candidate.mafia.aliveIds.filter((id) => memberIds.has(id))
+            : validMembers.map((m) => m.id),
+          roles: candidate.mafia?.roles && typeof candidate.mafia.roles === 'object' ? candidate.mafia.roles : {},
+          logs: Array.isArray(candidate.mafia?.logs) ? candidate.mafia.logs : []
+        },
+        updatedAt: Number(candidate.updatedAt) || Date.now()
+      };
+
+      return {
+        state: merged,
+        usedFallback,
+        reason: usedFallback ? '일부 규칙 누락이 감지되어 기본 규칙 폴백을 보완 적용했습니다.' : ''
+      };
+    }
+
+    function buildCombinedShareCode() {
+      const payload = {
+        kind: 'MC26_COMBINED',
+        roomCode: partyState.partyCode || '',
+        versionName: partyState.versionName || '기본규칙',
+        createdAt: partyState.updatedAt || Date.now(),
+        revealCode: partyState.awards?.revealCode || '',
+        snapshot: partyState
+      };
+      return SHARE_PREFIX_BUNDLE + encodePayload(payload);
+    }
+
+    function getFullSharePartyCode() {
+      return SHARE_PREFIX_SNAPSHOT + encodePayload({
+        roomCode: partyState.partyCode,
+        versionName: partyState.versionName,
+        createdAt: partyState.updatedAt,
+        snapshot: partyState
+      });
+    }
+
+    function importShareCodeUniversal(rawInput, silent = false) {
+      let text = String(rawInput || '').trim();
+      if (!text) {
+        if (!silent) showToast('불러올 상태 코드를 입력해 주세요.', 'warn');
+        return false;
+      }
+
+      const hashIdx = text.indexOf('#');
+      if (hashIdx >= 0) {
+        const afterHash = decodeURIComponent(text.slice(hashIdx + 1));
+        if (afterHash.startsWith('s=')) {
+          text = afterHash.slice(2).trim();
+        } else if (afterHash.startsWith('R-') || afterHash.startsWith('r')) {
+          text = afterHash.startsWith('R-') ? afterHash : ('R-' + afterHash.slice(1));
+        }
+      }
+
+      if (text.startsWith(SHARE_PREFIX_BUNDLE)) {
+        const decoded = decodePayload(text.slice(SHARE_PREFIX_BUNDLE.length));
+        if (!decoded || !decoded.snapshot) {
+          applyDefaultRulesFallback('상태 코드가 손상되어 기본 규칙 폴백으로 복구했습니다.', false);
+          return false;
+        }
+        const checked = ensureValidPartyStateWithFallback(decoded.snapshot);
+        partyState = {
+          ...checked.state,
+          seq: Math.max(Number(partyState.seq) || 1, Number(checked.state.seq) || 1) + 1,
+          isOpen: true,
+          partyCode: decoded.roomCode || checked.state.partyCode || `P26-${Math.floor(1000 + Math.random() * 9000)}`,
+          versionName: decoded.versionName || checked.state.versionName || '상태코드_적용'
+        };
+        if (decoded.revealCode) {
+          partyState.awards.revealCode = decoded.revealCode;
+        }
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(partyState)); } catch (_) {}
+        if (SyncEngine.bc) {
+          try { SyncEngine.bc.postMessage({ type: 'STATE_SYNC', state: partyState }); } catch (_) {}
+        }
+        if (!silent) {
+          showToast(`✅ [${partyState.versionName}] 상태 코드가 반영되었습니다!`, 'success');
+        }
+        render();
+        return true;
+      }
+
+      if (text.startsWith(SHARE_PREFIX_SNAPSHOT)) {
+        const decoded = decodePayload(text.slice(SHARE_PREFIX_SNAPSHOT.length));
+        if (!decoded) {
+          applyDefaultRulesFallback('스냅샷 코드 해석에 실패하여 기본 규칙 폴백을 적용했습니다.', false);
+          return false;
+        }
+        const checked = ensureValidPartyStateWithFallback({
+          ...(decoded.snapshot || {}),
+          partyCode: decoded.roomCode || decoded.snapshot?.partyCode || `P26-${Math.floor(1000 + Math.random() * 9000)}`,
+          versionName: decoded.versionName || partyState.versionName || '스냅샷_v1'
+        });
+        partyState = {
+          ...checked.state,
+          seq: Math.max(Number(partyState.seq) || 1, Number(checked.state.seq) || 1) + 1,
+          isOpen: true
+        };
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(partyState)); } catch (_) {}
+        if (SyncEngine.bc) {
+          try { SyncEngine.bc.postMessage({ type: 'STATE_SYNC', state: partyState }); } catch (_) {}
+        }
+        if (!silent) {
+          showToast(`✅ [${partyState.versionName}] 스냅샷이 반영되었습니다!`, 'success');
+        }
+        render();
+        return true;
+      }
+
+      if (text.startsWith(SHARE_PREFIX_REVEAL)) {
+        const decoded = decodePayload(text.slice(SHARE_PREFIX_REVEAL.length));
+        if (!decoded || !Array.isArray(decoded.results)) {
+          if (!silent) showToast('발표 코드 형식이 올바르지 않습니다.', 'error');
+          return false;
+        }
+        partyState.awards.revealCode = text;
+        uiState.revealCodeInput = text;
+        if (session.role === 'player') {
+          uiState.activeTab = 'reveal';
+        }
+        SyncEngine.broadcast(partyState);
+        if (!silent) showToast('✉️ 시상식 발표 코드를 적용했습니다!', 'success');
+        render();
+        return true;
+      }
+
+      if (!silent) showToast('MC26- / P- / R- 형식의 상태 코드를 입력해 주세요.', 'error');
+      return false;
+    }
+
+    function openShareCodeModal() {
+      const combinedCode = buildCombinedShareCode();
+      const revealCode = partyState.awards?.revealCode || '';
+      const isAdminTheme = session.role === 'admin';
+
+      const inputStyle = isAdminTheme
+        ? 'w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-slate-900 font-mono focus:outline-none focus:border-indigo-600'
+        : 'w-full bg-[#1b050d] border border-amber-400/40 rounded-xl px-3 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-amber-400';
+
+      const subBoxStyle = isAdminTheme
+        ? 'p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2'
+        : 'p-3.5 rounded-xl bg-black/40 border border-amber-400/25 space-y-2';
+
+      openModal(`
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-black ${isAdminTheme ? 'text-slate-900' : 'text-amber-300'}">🔄 외부 도구 없는 상태 코드 동기화</h3>
+              <p class="text-[11px] opacity-75">같은 브라우저 창/탭은 자동 동기화되며, 시크릿 창·다른 기기는 코드 복사/붙여넣기로 즉시 연동됩니다.</p>
+            </div>
+            <button onclick="closeModal()" class="px-2.5 py-1 rounded-lg text-xs font-bold opacity-75 hover:opacity-100">✕</button>
+          </div>
+
+          <div class="${subBoxStyle}">
+            <div class="text-xs font-extrabold">1. 현재 상태 내보내기</div>
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <button onclick="copyTextFallback(buildCombinedShareCode(), '전체 상태 코드(MC26-)')" class="px-3 py-2 rounded-lg ${isAdminTheme ? 'bg-indigo-600 text-white' : 'party-gold-btn'} text-xs font-extrabold">📤 전체 상태 코드 복사</button>
+              ${revealCode ? `
+                <button onclick="copyTextFallback(partyState.awards.revealCode, '발표 코드(R-)')" class="px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-extrabold">✉️ 발표 코드 복사</button>
+              ` : ''}
+            </div>
+          </div>
+
+          <div class="${subBoxStyle}">
+            <label class="block text-xs font-extrabold">2. 다른 창/기기에서 복사한 상태 코드 붙여넣기</label>
+            <textarea
+              id="modal-share-code-input"
+              rows="3"
+              placeholder="MC26-... / P-... / R-... 코드 붙여넣기"
+              class="${inputStyle}"
+            >${escapeHtml(uiState.joinPartyCodeInput || '')}</textarea>
+            <div class="flex gap-2">
+              <button
+                onclick="const el=document.getElementById('modal-share-code-input'); uiState.joinPartyCodeInput=el?el.value:''; if(importShareCodeUniversal(uiState.joinPartyCodeInput)) closeModal();"
+                class="flex-1 py-2.5 rounded-xl ${isAdminTheme ? 'bg-slate-900 text-white' : 'party-gold-btn'} text-xs font-black"
+              >📥 상태 코드 적용</button>
+              <button
+                onclick="closeModal(); applyDefaultRulesFallback('기본 규칙 폴백이 적용되었습니다.');"
+                class="px-3.5 py-2.5 rounded-xl ${isAdminTheme ? 'bg-slate-200 text-slate-900' : 'bg-white/10 text-amber-200 border border-amber-400/30'} text-xs font-extrabold"
+              >🛡️ 기본 규칙</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function applyPartyCodeConnection(rawInput, silent = false) {
+      const trimmed = (rawInput || '').trim();
+      if (!trimmed) {
+        applyDefaultRulesFallback('입력된 코드가 없어 기본 규칙 폴백을 적용했습니다.', false);
+        return;
+      }
+      importShareCodeUniversal(trimmed, silent);
+    }
+
+    function handleSaveAndOpenParty() {
+      const vName = (uiState.adminVersionInput || '').trim();
+      if (!vName) {
+        showToast('버전/회차 명(예: 1차 오픈, 룰수정_v2)을 반드시 입력해 주세요!', 'error');
+        return;
+      }
+
+      const codes = partyState.members.map((m) => m.code);
+      if (new Set(codes).size !== codes.length || codes.some((c) => !/^\d{4}$/.test(c))) {
+        showToast('모든 참여자의 4자리 숫자 참여코드가 중복 없이 설정되어야 합니다.', 'error');
+        return;
+      }
+
+      partyState.awards.categories.forEach((cat) => {
+        if (cat.presenterMode !== 'manual') {
+          cat.presenterId = pickRandomMemberId(partyState.members);
+        }
+      });
+
+      const now = Date.now();
+      const newRoomCode = `P26-${Math.floor(1000 + Math.random() * 9000)}`;
+      partyState.isOpen = true;
+      partyState.versionName = vName;
+      partyState.partyCode = newRoomCode;
+      partyState.versionHistory = [
+        { versionName: vName, partyCode: newRoomCode, createdAt: now },
+        ...(partyState.versionHistory || [])
+      ].slice(0, 12);
+
+      SyncEngine.broadcast(partyState);
+      showToast(`🚀 [${vName}] 파티 오픈! (${newRoomCode})`, 'success');
+      render();
+    }
+
+    function handlePlayerLogin() {
+      const memberId = uiState.selectedLoginMemberId || partyState.members[0]?.id;
+      const member = partyState.members.find((m) => m.id === memberId);
+      if (!member) {
+        showToast('참여자를 선택해 주세요.', 'warn');
+        return;
+      }
+      if ((uiState.loginCodeInput || '').trim() !== member.code) {
+        showToast('참여코드 4자리가 일치하지 않습니다.', 'error');
+        return;
+      }
+      session = { role: 'player', uid: member.id };
+      uiState.loginCodeInput = '';
+      uiState.passDeviceMode = false;
+      saveSession();
+      showToast(`${member.name}님, 2026 연말 파티에 입장했습니다! 🎉`, 'success');
+      render();
+    }
+
+    async function handleAdminLogin() {
+      const key = (uiState.adminKeyInput || '').trim();
+      if (!key) { showToast('관리자 키를 입력해 주세요.', 'warn'); return; }
+      if (!SyncEngine.db) { showToast('공유 저장소에 연결되지 않았습니다.', 'error'); return; }
+      if (!SyncEngine.adminKey) {
+        try { await SyncEngine.setAdminKey(key); } catch (_) { showToast('관리자 키 저장 실패(쓰기 권한 확인)', 'error'); return; }
+        showToast('관리자 키가 설정되었으며 MC 화면으로 입장합니다.', 'success');
+      } else if (key !== SyncEngine.adminKey) {
+        showToast('관리자 키가 일치하지 않습니다.', 'error'); return;
+      } else showToast('관리자(MC) 모드로 입장했습니다.', 'success');
+      session = { role: 'admin', uid: 'admin' };
+      uiState.adminKeyInput = '';
+      saveSession();
+      render();
+    }
+
+    function handleResetAdminKeyOnly() {
+      if ((uiState.adminResetKeywordInput || '').trim() !== ADMIN_RESET_KEYWORD) {
+        showToast(`관리자 키 초기화 키워드('${ADMIN_RESET_KEYWORD}')를 정확히 입력해 주세요.`, 'error');
+        return;
+      }
+      SyncEngine.clearAdminKey();
+      uiState.adminResetKeywordInput = '';
+      uiState.showForgotAdminKey = false;
+      uiState.adminKeyInput = '';
+      showToast('관리자 키만 초기화되었습니다. 새 키를 입력해 로그인하세요.', 'success');
+      render();
+    }
+
+    function handleFullPartyDataReset() {
+      if ((uiState.fullResetKeywordInput || '').trim() !== FULL_PARTY_RESET_KEYWORD) {
+        showToast(`파티 전체 초기화 키워드('${FULL_PARTY_RESET_KEYWORD}')를 정확히 입력해 주세요.`, 'error');
+        return;
+      }
+      const nextSeq = (Number(partyState.seq) || 1) + 1;
+      partyState = { ...createInitialPartyState(), seq: nextSeq };
+      uiState.fullResetKeywordInput = '';
+      uiState.showFullResetBox = false;
+      uiState.adminVersionInput = '';
+      SyncEngine.broadcast(partyState);
+      showToast('파티 전체 데이터 및 진행 내역이 초기화되었습니다.', 'warn');
+      render();
+    }
+
+    function handleLogout() {
+      session = { role: null, uid: null };
+      uiState.loginCodeInput = '';
+      uiState.adminKeyInput = '';
+      uiState.passDeviceMode = false;
+      saveSession();
+      render();
+    }
+
+    function triggerPassDeviceScreen(reason) {
+      uiState.passDeviceMode = true;
+      uiState.passDeviceReason = reason || '다음 사람에게 기기를 건네주세요.';
+      uiState.passCodeInput = '';
+      render();
+    }
+
+    function handlePassDeviceCodeSubmit() {
+      const code = (uiState.passCodeInput || '').trim();
+      const matched = partyState.members.find((m) => m.code === code);
+      if (!matched) {
+        showToast('일치하는 4자리 참여코드가 없습니다.', 'error');
+        return;
+      }
+      session = { role: 'player', uid: matched.id };
+      uiState.passDeviceMode = false;
+      uiState.passCodeInput = '';
+      saveSession();
+      showToast(`${matched.name}님 차례로 전환되었습니다!`, 'success');
+      render();
+    }
+
+    function render() {
+      const app = document.getElementById('app');
+
+      if (session.role === 'admin') {
+        document.body.classList.remove('theme-party');
+        document.body.classList.add('theme-admin');
+      } else {
+        document.body.classList.remove('theme-admin');
+        document.body.classList.add('theme-party');
+      }
+
+      if (!session.role) {
+        app.innerHTML = renderLoginScreen();
+        return;
+      }
+
+      if (session.role === 'admin') {
+        app.innerHTML = renderAdminApp();
+        return;
+      }
+
+      if (session.role === 'player') {
+        if (uiState.passDeviceMode) {
+          app.innerHTML = renderPassDeviceOverlay();
+          return;
+        }
+        app.innerHTML = renderPlayerApp();
+      }
+    }
+
+    function renderLoginScreen() {
+      const selectedId = uiState.selectedLoginMemberId || partyState.members[0]?.id || '';
+      const hasAdminKey = Boolean(SyncEngine.adminKey);
+
+      return `
+        <div class="flex-1 flex flex-col items-center justify-center px-4 py-8 max-w-md mx-auto w-full">
+          <div class="text-center mb-6">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-xs font-bold mb-3">
+              <span>🥂 2026. 12. 13 (일)</span>
+              <span>•</span>
+              <span>${partyState.isOpen ? `🟢 ${escapeHtml(partyState.versionName)}` : '🟡 오픈 준비중'}</span>
+            </div>
+            <h1 class="text-3xl font-black tracking-tight text-amber-300">2026 연말 우정 파티</h1>
+            <p class="text-sm text-rose-100/80 mt-1">외부 도구 없이 작동하는 우리만의 연말 MC 앱</p>
+          </div>
+
+          <div class="w-full party-card rounded-2xl p-4 mb-4 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-amber-300">🔄 상태 코드 동기화 (시크릿/타기기)</span>
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onclick="copyTextFallback(buildCombinedShareCode(), '전체 상태 코드')"
+                  class="text-[11px] px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 font-bold"
+                >📤 코드 복사</button>
+                <button
+                  type="button"
+                  onclick="applyDefaultRulesFallback('기본 규칙 폴백이 적용되었습니다.')"
+                  class="text-[11px] px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/15 text-amber-200 font-bold"
+                >🛡️ 기본 규칙</button>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <input
+                type="text"
+                value="${escapeHtml(uiState.joinPartyCodeInput)}"
+                oninput="uiState.joinPartyCodeInput = this.value"
+                onkeydown="if(event.key==='Enter') importShareCodeUniversal(uiState.joinPartyCodeInput)"
+                placeholder="MC26-... / P-... / R-... 상태 코드 붙여넣기"
+                class="flex-1 bg-black/45 border border-amber-400/30 rounded-xl px-3 py-2 text-xs text-white placeholder-rose-200/40 focus:outline-none focus:border-amber-400"
+              />
+              <button
+                type="button"
+                onclick="importShareCodeUniversal(uiState.joinPartyCodeInput)"
+                class="px-3.5 py-2 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 text-xs font-bold shrink-0"
+              >적용</button>
+            </div>
+          </div>
+
+          <div class="w-full party-card rounded-3xl p-6">
+            <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-black/40 border border-white/10 mb-6">
+              <button
+                onclick="uiState.loginTab='player'; render();"
+                class="py-2.5 rounded-xl text-sm font-bold transition ${uiState.loginTab === 'player' ? 'party-gold-btn' : 'text-rose-100/70 hover:text-white'}"
+              >🙋 참여자</button>
+              <button
+                onclick="uiState.loginTab='admin'; render();"
+                class="py-2.5 rounded-xl text-sm font-bold transition ${uiState.loginTab === 'admin' ? 'bg-white text-slate-900 shadow font-extrabold' : 'text-rose-100/70 hover:text-white'}"
+              >👑 관리자(MC)</button>
+            </div>
+
+            ${uiState.loginTab === 'player' ? `
+              <div class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold text-amber-200 mb-1.5">내 이름 선택</label>
+                  <select
+                    onchange="uiState.selectedLoginMemberId = this.value"
+                    class="w-full bg-[#1b050d] border border-amber-400/40 rounded-xl px-3.5 py-3 text-sm text-white font-semibold focus:outline-none focus:border-amber-400"
+                  >
+                    ${partyState.members.map((m) => `
+                      <option value="${m.id}" ${m.id === selectedId ? 'selected' : ''}>${escapeHtml(m.name)}</option>
+                    `).join('')}
+                  </select>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between mb-1.5">
+                    <label class="text-xs font-bold text-amber-200">참여코드 (4자리)</label>
+                    <button
+                      type="button"
+                      onclick="uiState.showLoginCode = !uiState.showLoginCode; render();"
+                      class="text-xs text-amber-300 underline"
+                    >${uiState.showLoginCode ? '🙈 코드 숨기기' : '👁️ 코드 보기'}</button>
+                  </div>
+                  <input
+                    type="${uiState.showLoginCode ? 'text' : 'password'}"
+                    inputmode="numeric"
+                    maxlength="4"
+                    value="${escapeHtml(uiState.loginCodeInput)}"
+                    oninput="uiState.loginCodeInput = this.value"
+                    onkeydown="if(event.key==='Enter') handlePlayerLogin()"
+                    placeholder="4자리 숫자"
+                    class="w-full bg-[#1b050d] border border-amber-400/40 rounded-xl px-4 py-3 text-center text-xl tracking-[0.4em] font-black text-amber-300 placeholder-rose-200/30 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+
+                <button
+                  onclick="handlePlayerLogin()"
+                  class="w-full py-3.5 rounded-2xl party-gold-btn text-base mt-2"
+                >참여자로 입장하기 ✨</button>
+              </div>
+            ` : `
+              <div class="space-y-4">
+                <div class="p-3 rounded-xl bg-white/10 border border-white/15 text-xs text-rose-100 leading-relaxed">
+                  ${hasAdminKey
+                    ? '🔒 설정된 <strong>관리자 키</strong>를 입력해 관리자(화이트 테마) 화면으로 입장하세요.'
+                    : '🆕 최초 접속입니다. 사용할 <strong>새 관리자 키</strong>를 입력하면 등록 후 즉시 입장합니다.'}
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-amber-200 mb-1.5">관리자 키</label>
+                  <input
+                    type="password"
+                    value="${escapeHtml(uiState.adminKeyInput)}"
+                    oninput="uiState.adminKeyInput = this.value"
+                    onkeydown="if(event.key==='Enter') handleAdminLogin()"
+                    placeholder="관리자 키 입력"
+                    class="w-full bg-[#1b050d] border border-white/30 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-white"
+                  />
+                </div>
+                <button
+                  onclick="handleAdminLogin()"
+                  class="w-full py-3.5 rounded-2xl bg-white text-slate-900 font-extrabold text-sm shadow-lg"
+                >관리자 로그인</button>
+
+                <div class="pt-2 border-t border-white/10 text-center">
+                  <button
+                    type="button"
+                    onclick="uiState.showForgotAdminKey = !uiState.showForgotAdminKey; render();"
+                    class="text-xs text-rose-200/80 hover:text-amber-300 underline"
+                  >키를 잊으셨나요?</button>
+
+                  ${uiState.showForgotAdminKey ? `
+                    <div class="mt-3 p-3.5 rounded-xl bg-black/50 border border-rose-400/30 text-left space-y-2.5">
+                      <p class="text-xs text-rose-200">
+                        키워드 <strong>'${ADMIN_RESET_KEYWORD}'</strong> 입력 시 <strong>관리자 키만</strong> 초기화됩니다. (파티 데이터 유지)
+                      </p>
+                      <div class="flex gap-2">
+                        <input
+                          type="text"
+                          value="${escapeHtml(uiState.adminResetKeywordInput)}"
+                          oninput="uiState.adminResetKeywordInput = this.value"
+                          placeholder="'${ADMIN_RESET_KEYWORD}' 입력"
+                          class="flex-1 bg-black/60 border border-rose-400/40 rounded-lg px-3 py-2 text-xs text-white"
+                        />
+                        <button
+                          onclick="handleResetAdminKeyOnly()"
+                          class="px-3 py-2 rounded-lg bg-rose-600 text-white text-xs font-bold"
+                        >키 초기화</button>
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPassDeviceOverlay() {
+      const prevMember = partyState.members.find((m) => m.id === session.uid);
+      return `
+        <div class="flex-1 flex flex-col items-center justify-center px-4 py-8 max-w-md mx-auto w-full text-center">
+          <div class="w-full party-card rounded-3xl p-7 space-y-6">
+            <div class="text-5xl animate-party-bounce">📲➡️🙋</div>
+            <div>
+              <span class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold mb-2">
+                ${escapeHtml(prevMember?.name || '참여자')} 완료
+              </span>
+              <h2 class="text-2xl font-black text-amber-300">다음 사람에게 기기를 건네주세요</h2>
+              <p class="text-sm text-rose-100/80 mt-2 leading-relaxed">
+                ${escapeHtml(uiState.passDeviceReason)}<br/>
+                이전 화면이 숨겨졌습니다.
+              </p>
+            </div>
+            <div class="p-4 rounded-2xl bg-black/45 border border-amber-400/35 space-y-3">
+              <label class="block text-xs font-bold text-amber-200">
+                다음 참여자의 4자리 참여코드 입력 (자동 식별)
+              </label>
+              <input
+                type="password"
+                inputmode="numeric"
+                maxlength="4"
+                value="${escapeHtml(uiState.passCodeInput)}"
+                oninput="uiState.passCodeInput = this.value"
+                onkeydown="if(event.key==='Enter') handlePassDeviceCodeSubmit()"
+                placeholder="••••"
+                class="w-full bg-[#1b050d] border border-amber-400/50 rounded-xl py-3 text-center text-2xl tracking-[0.5em] font-black text-amber-300 focus:outline-none"
+              />
+              <button
+                onclick="handlePassDeviceCodeSubmit()"
+                class="w-full py-3.5 rounded-xl party-gold-btn text-sm"
+              >참여코드로 이어서 진행</button>
+            </div>
+            <button onclick="uiState.passDeviceMode=false; render();" class="w-full py-3 rounded-xl bg-white/10 border border-amber-400/40 text-amber-200 text-sm font-bold">↩ 넘기기 취소 (현재 상태 유지)</button>
+            <button onclick="handleLogout()" class="text-xs text-rose-200/60 underline">로그인 화면으로 돌아가기</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPlayerApp() {
+      const me = partyState.members.find((m) => m.id === session.uid);
+      if (!me) { handleLogout(); return ''; }
+
+      const myPresenterCount = partyState.awards.categories.filter((c) => c.presenterId === me.id).length;
+
+      return `
+        <div class="flex-1 flex flex-col max-w-xl mx-auto w-full pb-24">
+          <header class="sticky top-0 z-30 px-4 py-3 bg-[#1d050e]/95 backdrop-blur border-b border-amber-400/25 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-full bg-amber-400/20 border border-amber-400/50 flex items-center justify-center text-amber-300 font-black text-sm shrink-0">
+                ${escapeHtml(me.name.slice(0, 2))}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-extrabold text-sm text-white truncate">${escapeHtml(me.name)}</span>
+                  <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 font-mono">코드 ${me.code}</span>
+                </div>
+                <div class="text-[11px] text-rose-200/70 truncate">
+                  ${partyState.isOpen ? `🎉 ${escapeHtml(partyState.versionName)}` : '⏳ 파티 오픈 대기 중'}
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                onclick="openShareCodeModal()"
+                class="px-2.5 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold"
+              >🔄 코드</button>
+              <button
+                onclick="triggerPassDeviceScreen('다음 사람에게 기기를 건네주세요.')"
+                class="px-2.5 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/35 text-amber-200 text-xs font-bold"
+              >📱 넘기기</button>
+              <button
+                onclick="handleLogout()"
+                class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-rose-100 text-xs font-semibold"
+              >로그아웃</button>
+            </div>
+          </header>
+
+          <main class="flex-1 px-4 pt-5">
+            ${!partyState.isOpen ? renderPlayerWaitingLock(me) : renderPlayerTabBody(me)}
+          </main>
+
+          <nav class="fixed bottom-0 left-0 right-0 z-30 bg-[#15030a]/95 backdrop-blur border-t border-amber-400/25">
+            <div class="max-w-xl mx-auto grid grid-cols-5 py-1.5 px-1">
+              ${[
+                { id: 'awards', icon: '🏆', label: '시상투표' },
+                { id: 'reveal', icon: '✉️', label: `발표${myPresenterCount > 0 ? `(${myPresenterCount})` : ''}` },
+                { id: 'goldenbell', icon: '🔔', label: '골든벨' },
+                { id: 'wink', icon: '😉', label: '윙크' },
+                { id: 'mafia', icon: '🕵️', label: '마피아' }
+              ].map((tab) => `
+                <button
+                  onclick="uiState.activeTab='${tab.id}'; render();"
+                  class="flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+                    uiState.activeTab === tab.id ? 'bg-amber-400/20 text-amber-300 font-extrabold' : 'text-rose-200/65 hover:text-white'
+                  }"
+                >
+                  <span class="text-lg leading-none mb-1">${tab.icon}</span>
+                  <span class="text-[11px]">${tab.label}</span>
+                </button>
+              `).join('')}
+            </div>
+          </nav>
+        </div>
+      `;
+    }
+
+    function renderPlayerWaitingLock(me) {
+      return `
+        <div class="space-y-5">
+          <div class="party-card rounded-3xl p-8 text-center space-y-5">
+            <div class="flex items-center justify-center gap-4 text-4xl">
+              <span class="animate-party-bounce">🎄</span>
+              <span class="animate-party-bounce-delay-1">🥂</span>
+              <span class="animate-party-bounce-delay-2">🎁</span>
+            </div>
+            <div class="space-y-2">
+              <h2 class="text-xl font-black text-amber-300 leading-snug">
+                멋진 파티가 준비되고 있어요 기다려 주세요~
+              </h2>
+              <p class="text-xs text-rose-100/75 leading-relaxed">
+                관리자가 규칙 설정을 마치고 <strong>파티 오픈</strong>을 누르면<br/>
+                투표와 게임 화면이 잠금 해제됩니다.
+              </p>
+            </div>
+          </div>
+
+          <div class="party-card rounded-2xl p-5 space-y-3">
+            <h3 class="text-sm font-extrabold text-amber-300">🪪 내 프로필 & 안내</h3>
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div class="p-3 rounded-xl bg-black/35 border border-white/10">
+                <div class="text-rose-200/60 mb-1">이름</div>
+                <div class="text-base font-black text-white">${escapeHtml(me.name)}</div>
+              </div>
+              <div class="p-3 rounded-xl bg-black/35 border border-amber-400/30">
+                <div class="text-rose-200/60 mb-1">고유 참여코드</div>
+                <div class="text-base font-black text-amber-300 tracking-widest">${me.code}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPlayerTabBody(me) {
+      switch (uiState.activeTab) {
+        case 'awards': return renderAwardsVotingView(me);
+        case 'reveal': return renderAwardsRevealView(me);
+        case 'goldenbell': return renderGoldenBellView(me, false);
+        case 'wink': return renderWinkGameView(me, false);
+        case 'mafia': return renderMafiaGameView(me, false);
+        default: return renderAwardsVotingView(me);
+      }
+    }
+
+    function renderAdminApp() {
+      const codes = partyState.members.map((m) => m.code);
+      const membersOk = partyState.members.length >= 2 && new Set(codes).size === codes.length && codes.every((c) => /^\d{4}$/.test(c));
+      const awardsOk = partyState.awards.categories.length > 0 && partyState.awards.categories.every((c) => c.title && c.presenterId);
+      const gamesOk = partyState.goldenBell.questions.length > 0 && partyState.wink.winkerCount < partyState.members.length / 2 && partyState.mafia.mafiaCount < partyState.members.length / 2;
+
+      return `
+        <div class="flex-1 flex flex-col max-w-5xl mx-auto w-full pb-14 bg-white text-slate-900">
+          <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-extrabold">MC ADMIN</span>
+              <div>
+                <h1 class="text-base font-black text-slate-900 leading-tight">2026 연말 우정 파티 관리자 콘솔</h1>
+                <p class="text-[11px] text-slate-500">
+                  ${partyState.isOpen
+                    ? `오픈됨 · 버전: <strong class="text-indigo-600">${escapeHtml(partyState.versionName)}</strong> · 코드: <strong class="text-slate-900">${partyState.partyCode}</strong>`
+                    : '파티 오픈 전 (체크리스트 확인 후 오픈)'}
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button
+                onclick="openShareCodeModal()"
+                class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-extrabold border border-indigo-200"
+              >🔄 상태 코드</button>
+              <button
+                onclick="applyDefaultRulesFallback('기본 규칙 폴백이 적용되었습니다.')"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold border border-slate-300"
+              >🛡️ 기본 규칙</button>
+              <button
+                onclick="handleLogout()"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-300"
+              >로그아웃</button>
+            </div>
+          </header>
+
+          <section class="px-4 pt-4">
+            <div class="admin-subcard rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="font-extrabold text-slate-700">✅ 오픈 요약 체크리스트:</span>
+                <span class="px-2.5 py-1 rounded-full font-bold ${membersOk ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                  참여자·코드 ${partyState.members.length}명
+                </span>
+                <span class="px-2.5 py-1 rounded-full font-bold ${awardsOk ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                  시상식 부문 ${partyState.awards.categories.length}개(발표자 지정 완료)
+                </span>
+                <span class="px-2.5 py-1 rounded-full font-bold ${gamesOk ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                  골든벨·윙크·마피아 설정 완료
+                </span>
+              </div>
+              <button onclick="uiState.adminSubTab='control'; render();" class="text-xs font-bold text-indigo-600 hover:underline">
+                오픈/버전 관리 →
+              </button>
+            </div>
+          </section>
+
+          <div class="px-4 pt-3 overflow-x-auto">
+            <div class="flex gap-1.5 border-b border-slate-200 pb-2 min-w-max">
+              ${[
+                { id: 'control', label: '🚀 오픈·버전·초기화' },
+                { id: 'members', label: '👥 참여자·코드' },
+                { id: 'awards', label: '🏆 시상식 설정/진행' },
+                { id: 'goldenbell', label: '🔔 골든벨 출제/MC' },
+                { id: 'wink', label: '😉 윙크 MC' },
+                { id: 'mafia', label: '🕵️ 마피아 MC' }
+              ].map((t) => `
+                <button
+                  onclick="uiState.adminSubTab='${t.id}'; render();"
+                  class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
+                    uiState.adminSubTab === t.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }"
+                >${t.label}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <main class="px-4 pt-5 space-y-6">
+            ${renderAdminSubTab()}
+          </main>
+        </div>
+      `;
+    }
+
+    function renderAdminSubTab() {
+      switch (uiState.adminSubTab) {
+        case 'control': return renderAdminControlTab();
+        case 'members': return renderAdminMembersTab();
+        case 'awards': return renderAdminAwardsTab();
+        case 'goldenbell': return renderGoldenBellView(null, true);
+        case 'wink': return renderWinkGameView(null, true);
+        case 'mafia': return renderMafiaGameView(null, true);
+        default: return renderAdminControlTab();
+      }
+    }
+
+    function renderAdminControlTab() {
+      return `
+        <div class="space-y-5">
+          <div class="admin-card rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-black text-slate-900">파티 오픈 & 버전/회차 코드 발급</h2>
+              <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${partyState.isOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                ${partyState.isOpen ? '오픈됨' : '미오픈'}
+              </span>
+            </div>
+            <p class="text-xs text-slate-600">
+              규칙이나 참여자/문제를 변경한 뒤에는 반드시 <strong>버전/회차 명</strong>을 입력하고 <strong>저장 및 파티 오픈</strong>을 눌러 새 회차를 발급해 주세요.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                value="${escapeHtml(uiState.adminVersionInput)}"
+                oninput="uiState.adminVersionInput = this.value"
+                placeholder="버전/회차 명 필수 (예: 1차 오픈, 룰수정_v2)"
+                class="flex-1 bg-white border-2 border-slate-300 focus:border-indigo-600 rounded-xl px-3.5 py-2.5 text-sm font-semibold"
+              />
+              <button
+                onclick="handleSaveAndOpenParty()"
+                class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shrink-0"
+              >🚀 저장 및 파티 오픈</button>
+              <button
+                onclick="openShareCodeModal()"
+                class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 text-xs font-extrabold shrink-0"
+              >🔄 상태 코드 복사/적용</button>
+              <button
+                onclick="applyDefaultRulesFallback('기본 규칙 폴백이 적용되었습니다.')"
+                class="px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-extrabold shrink-0"
+              >🛡️ 기본 규칙 폴백</button>
+            </div>
+
+            ${partyState.isOpen ? `
+              <div class="p-4 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-bold text-indigo-700">활성 버전: ${escapeHtml(partyState.versionName)}</div>
+                  <div class="text-xl font-black text-slate-900">회차 코드: ${partyState.partyCode}</div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button onclick="copyTextFallback('${partyState.partyCode}', '회차 코드')" class="px-3 py-2 rounded-lg bg-white border border-indigo-300 text-indigo-700 text-xs font-extrabold">📋 회차 코드 복사</button>
+                  <button onclick="copyTextFallback(buildCombinedShareCode(), '전체 상태 코드')" class="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-extrabold">📤 전체 상태 코드 복사</button>
+                </div>
+              </div>
+            ` : ''}
+
+            ${(partyState.versionHistory || []).length > 0 ? `
+              <div class="pt-2">
+                <div class="text-xs font-bold text-slate-500 mb-1.5">버전 발급 이력</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${partyState.versionHistory.map((h, i) => `
+                    <span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold ${i === 0 ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}">
+                      ${escapeHtml(h.versionName)} (${h.partyCode}) · ${new Date(h.createdAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="admin-card rounded-2xl p-5 border-rose-200 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-black text-rose-700">⚠️ 파티 전체 데이터/진행 초기화</h2>
+              <button onclick="uiState.showFullResetBox = !uiState.showFullResetBox; render();" class="text-xs font-bold text-rose-600 underline">
+                ${uiState.showFullResetBox ? '닫기' : '초기화 영역 열기'}
+              </button>
+            </div>
+            <p class="text-xs text-slate-600">
+              관리자 키 초기화(<code>${ADMIN_RESET_KEYWORD}</code>)와 분리된 별도 절차입니다. 모든 투표, 점수, 게임 진행이 초기화됩니다.
+            </p>
+            ${uiState.showFullResetBox ? `
+              <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 space-y-3">
+                <p class="text-xs text-rose-800 font-bold">
+                  확인 키워드 <strong>'${FULL_PARTY_RESET_KEYWORD}'</strong>를 입력한 뒤 버튼을 누르세요.
+                </p>
+                <div class="flex gap-2">
+                  <input
+                    type="text"
+                    value="${escapeHtml(uiState.fullResetKeywordInput)}"
+                    oninput="uiState.fullResetKeywordInput = this.value"
+                    placeholder="${FULL_PARTY_RESET_KEYWORD}"
+                    class="flex-1 bg-white border border-rose-300 rounded-xl px-3 py-2 text-xs"
+                  />
+                  <button onclick="handleFullPartyDataReset()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold">파티 전체 초기화</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminMembersTab() {
+      return `
+        <div class="admin-card rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-black text-slate-900">참여자 명단 및 고유 4자리 참여코드</h2>
+              <p class="text-xs text-slate-500">이름 수정 및 4자리 코드 수정(중복 자동 차단)이 가능합니다.</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="regenerateAllMemberCodes()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold border border-slate-300">🎲 전체 코드 난수 재생성</button>
+              <button onclick="addNewMember()" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ 멤버 추가</button>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            ${partyState.members.map((m, idx) => `
+              <div class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span class="w-7 h-7 rounded-lg bg-slate-900 text-white text-xs font-extrabold flex items-center justify-center">${idx + 1}</span>
+                <input
+                  type="text"
+                  value="${escapeHtml(m.name)}"
+                  onchange="updateMemberName('${m.id}', this.value)"
+                  class="flex-1 min-w-[120px] bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm font-bold"
+                />
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs text-slate-500 font-semibold">코드:</span>
+                  <input
+                    type="text"
+                    maxlength="4"
+                    inputmode="numeric"
+                    value="${escapeHtml(m.code)}"
+                    onchange="updateMemberCode('${m.id}', this.value)"
+                    class="w-20 bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-center font-mono text-sm font-black text-indigo-700"
+                  />
+                  <button onclick="regenerateSingleMemberCode('${m.id}')" class="px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-xs" title="재생성">🔄</button>
+                </div>
+                ${partyState.members.length > 2 ? `
+                  <button onclick="removeMember('${m.id}')" class="px-2.5 py-2 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-bold">삭제</button>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function updateMemberName(id, name) {
+      const t = (name || '').trim();
+      if (!t) return;
+      const m = partyState.members.find((x) => x.id === id);
+      if (m) { m.name = t; SyncEngine.broadcast(partyState); render(); }
+    }
+
+    function updateMemberCode(id, codeRaw) {
+      const code = (codeRaw || '').trim();
+      if (!/^\d{4}$/.test(code)) { showToast('참여코드는 4자리 숫자여야 합니다.', 'error'); render(); return; }
+      if (partyState.members.some((x) => x.id !== id && x.code === code)) { showToast('중복된 참여코드입니다!', 'error'); render(); return; }
+      const m = partyState.members.find((x) => x.id === id);
+      if (m) { m.code = code; SyncEngine.broadcast(partyState); showToast('참여코드가 변경되었습니다.', 'success'); render(); }
+    }
+
+    function regenerateSingleMemberCode(id) {
+      const others = partyState.members.filter((x) => x.id !== id).map((x) => x.code);
+      const m = partyState.members.find((x) => x.id === id);
+      if (m) { m.code = generateUniqueCode(others); SyncEngine.broadcast(partyState); render(); }
+    }
+
+    function regenerateAllMemberCodes() {
+      const used = [];
+      partyState.members.forEach((m) => { const c = generateUniqueCode(used); used.push(c); m.code = c; });
+      SyncEngine.broadcast(partyState);
+      showToast('전체 4자리 코드가 재발급되었습니다.', 'success');
+      render();
+    }
+
+    function addNewMember() {
+      const used = partyState.members.map((m) => m.code);
+      const nm = { id: 'm' + Date.now().toString(36), name: `멤버${partyState.members.length + 1}`, code: generateUniqueCode(used) };
+      partyState.members.push(nm);
+      partyState.awards.categories.forEach((c) => c.candidates.push(nm.id));
+      partyState.wink.aliveIds.push(nm.id);
+      partyState.mafia.aliveIds.push(nm.id);
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function removeMember(id) {
+      partyState.members = partyState.members.filter((m) => m.id !== id);
+      partyState.awards.categories.forEach((c) => {
+        c.candidates = c.candidates.filter((x) => x !== id);
+        if (c.presenterId === id) c.presenterId = pickRandomMemberId(partyState.members);
+      });
+      partyState.wink.aliveIds = partyState.wink.aliveIds.filter((x) => x !== id);
+      partyState.mafia.aliveIds = partyState.mafia.aliveIds.filter((x) => x !== id);
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function renderAdminAwardsTab() {
+      const { categories, votingOpen, votingClosed, votes, revealCode } = partyState.awards;
+      const total = partyState.members.length;
+
+      return `
+        <div class="space-y-5">
+          <div class="admin-card rounded-2xl p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-black text-slate-900">시상식 투표 진행 & 미투표자 현황</h2>
+                <p class="text-xs text-slate-500">전원 투표 완료 시 자동 마감되며, 마지막 참여자는 '다음 사람에게 넘기기' 없이 즉시 완료 안내를 봅니다.</p>
+              </div>
+              <div class="flex gap-2">
+                ${!votingOpen && !votingClosed ? `
+                  <button onclick="startAwardsVoting()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">▶️ 투표 시작</button>
+                ` : ''}
+                ${votingOpen ? `
+                  <button onclick="forceCloseAwardsVoting()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold">⏹️ 투표 마감</button>
+                ` : ''}
+                ${votingClosed ? `
+                  <button onclick="resetAwardsVoting()" class="px-3 py-2 rounded-xl bg-slate-200 text-slate-800 text-xs font-bold">투표 초기화</button>
+                ` : ''}
+              </div>
+            </div>
+
+            <div class="grid sm:grid-cols-2 gap-3">
+              ${categories.map((cat) => {
+                const catVotes = votes[cat.id] || {};
+                const votedIds = Object.keys(catVotes).filter((mid) => (catVotes[mid] || []).length > 0);
+                const unvoted = partyState.members.filter((m) => !votedIds.includes(m.id));
+                return `
+                  <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <div class="flex items-center justify-between text-xs font-extrabold">
+                      <span>${escapeHtml(cat.title)}</span>
+                      <span class="${unvoted.length === 0 ? 'text-emerald-600' : 'text-amber-600'}">${votedIds.length}/${total}명</span>
+                    </div>
+                    <div class="text-[11px] text-slate-600">
+                      ${unvoted.length === 0 ? '✅ 전원 투표 완료!' : `⏳ 미투표: <strong>${unvoted.map((m) => escapeHtml(m.name)).join(', ')}</strong>`}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            ${votingClosed && revealCode ? `
+              <div class="p-4 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs">
+                  <div class="font-black text-amber-950">🎉 투표 마감 완료! 발표 코드가 생성되었습니다.</div>
+                  <div class="text-amber-800">참여자 [발표] 탭에서 발표자 코드로 봉투를 개봉할 수 있습니다.</div>
+                </div>
+                <button onclick="copyTextFallback(partyState.awards.revealCode, '발표 코드')" class="px-3 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold">📋 발표 코드 복사</button>
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="admin-card rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-black text-slate-900">시상 부문 & 발표자 배정 (${categories.length}개)</h2>
+              <button onclick="addAwardCategory()" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">+ 새 부문 추가 (기본 랜덤 배정)</button>
+            </div>
+
+            <div class="space-y-4">
+              ${categories.map((cat, idx) => {
+                const mode = cat.presenterMode || 'random';
+                const presenter = partyState.members.find((m) => m.id === cat.presenterId);
+                return `
+                  <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs font-black text-indigo-700">부문 #${idx + 1}</span>
+                      ${categories.length > 1 ? `<button onclick="removeAwardCategory('${cat.id}')" class="text-xs text-rose-600 font-bold">삭제</button>` : ''}
+                    </div>
+
+                    <div class="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">수상명</label>
+                        <input type="text" value="${escapeHtml(cat.title)}" onchange="updateAwardCat('${cat.id}', 'title', this.value)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs font-bold" />
+                      </div>
+                      <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">발표자 배정 방식 (기본: 랜덤 배정)</label>
+                        <div class="flex items-center gap-2">
+                          <select
+                            onchange="changePresenterMode('${cat.id}', this.value)"
+                            class="bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-bold"
+                          >
+                            <option value="random" ${mode === 'random' ? 'selected' : ''}>🎲 랜덤 배정</option>
+                            <option value="manual" ${mode === 'manual' ? 'selected' : ''}>✋ 관리자 직접 선택</option>
+                          </select>
+
+                          ${mode === 'random' ? `
+                            <span class="px-2.5 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-black text-indigo-900">
+                              ${escapeHtml(presenter?.name || '미정')}
+                            </span>
+                            <button
+                              type="button"
+                              onclick="rerollAwardPresenter('${cat.id}')"
+                              class="px-2.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold"
+                            >🔀 다시 랜덤</button>
+                          ` : `
+                            <select
+                              onchange="updateAwardCat('${cat.id}', 'presenterId', this.value)"
+                              class="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-bold"
+                            >
+                              ${partyState.members.map((m) => `<option value="${m.id}" ${cat.presenterId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
+                            </select>
+                          `}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label class="block text-[11px] font-bold text-slate-600 mb-1">시상 설명</label>
+                      <input type="text" value="${escapeHtml(cat.desc)}" onchange="updateAwardCat('${cat.id}', 'desc', this.value)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+                    </div>
+
+                    <div class="flex flex-wrap gap-4 text-xs">
+                      <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                        <input type="checkbox" ${cat.multiVote ? 'checked' : ''} onchange="updateAwardCat('${cat.id}', 'multiVote', this.checked)" /> 복수 투표 허용
+                      </label>
+                      <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                        <input type="checkbox" ${cat.allowSelfVote ? 'checked' : ''} onchange="updateAwardCat('${cat.id}', 'allowSelfVote', this.checked)" /> 본인 투표 허용
+                      </label>
+                    </div>
+
+                    <div>
+                      <div class="text-[11px] font-bold text-slate-600 mb-1.5">후보자 목록</div>
+                      <div class="flex flex-wrap gap-1.5">
+                        ${partyState.members.map((m) => {
+                          const on = (cat.candidates || []).includes(m.id);
+                          return `
+                            <button type="button" onclick="toggleAwardCandidate('${cat.id}', '${m.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold border ${on ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-500 border-slate-300'}">
+                              ${on ? '✓ ' : ''}${escapeHtml(m.name)}
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function addAwardCategory() {
+      const idx = partyState.awards.categories.length + 1;
+      partyState.awards.categories.push({
+        id: 'cat_' + Date.now().toString(36),
+        title: `2026 특별 우정상 #${idx}`,
+        desc: '올 한 해 가장 기억에 남는 친구에게 투표해 주세요.',
+        candidates: partyState.members.map((m) => m.id),
+        multiVote: false,
+        allowSelfVote: false,
+        presenterMode: 'random',
+        presenterId: pickRandomMemberId(partyState.members)
+      });
+      SyncEngine.broadcast(partyState);
+      showToast('새 부문이 추가되었으며 발표자가 랜덤 배정되었습니다.', 'success');
+      render();
+    }
+
+    function removeAwardCategory(catId) {
+      partyState.awards.categories = partyState.awards.categories.filter((c) => c.id !== catId);
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function updateAwardCat(catId, field, value) {
+      const cat = partyState.awards.categories.find((c) => c.id === catId);
+      if (cat) { cat[field] = value; SyncEngine.broadcast(partyState); render(); }
+    }
+
+    function changePresenterMode(catId, mode) {
+      const cat = partyState.awards.categories.find((c) => c.id === catId);
+      if (!cat) return;
+      cat.presenterMode = mode;
+      if (mode === 'random') {
+        cat.presenterId = pickRandomMemberId(partyState.members);
+      } else if (!cat.presenterId && partyState.members[0]) {
+        cat.presenterId = partyState.members[0].id;
+      }
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function rerollAwardPresenter(catId) {
+      const cat = partyState.awards.categories.find((c) => c.id === catId);
+      if (!cat) return;
+      cat.presenterMode = 'random';
+      cat.presenterId = pickRandomMemberId(partyState.members, cat.presenterId);
+      SyncEngine.broadcast(partyState);
+      showToast('발표자가 새롭게 랜덤 배정되었습니다!', 'info');
+      render();
+    }
+
+    function toggleAwardCandidate(catId, memberId) {
+      const cat = partyState.awards.categories.find((c) => c.id === catId);
+      if (!cat) return;
+      if (cat.candidates.includes(memberId)) {
+        if (cat.candidates.length <= 1) { showToast('후보자는 최소 1명 이상 필요합니다.', 'warn'); return; }
+        cat.candidates = cat.candidates.filter((x) => x !== memberId);
+      } else {
+        cat.candidates.push(memberId);
+      }
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function startAwardsVoting() {
+      partyState.awards.votingOpen = true;
+      partyState.awards.votingClosed = false;
+      SyncEngine.broadcast(partyState);
+      showToast('시상식 투표가 시작되었습니다!', 'success');
+      render();
+    }
+
+    function forceCloseAwardsVoting() {
+      partyState.awards.votingOpen = false;
+      partyState.awards.votingClosed = true;
+      partyState.awards.revealCode = generateRevealCode();
+      SyncEngine.broadcast(partyState);
+      showToast('투표를 마감하고 발표 코드를 생성했습니다.', 'success');
+      render();
+    }
+
+    function resetAwardsVoting() {
+      partyState.awards.votingOpen = false;
+      partyState.awards.votingClosed = false;
+      partyState.awards.votes = {};
+      partyState.awards.revealCode = '';
+      partyState.awards.revealedCategories = {};
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function generateRevealCode() {
+      const results = partyState.awards.categories.map((cat) => {
+        const counts = {};
+        (cat.candidates || []).forEach((cid) => (counts[cid] = 0));
+        const catVotes = partyState.awards.votes[cat.id] || {};
+        Object.values(catVotes).forEach((arr) => {
+          (arr || []).forEach((cid) => { counts[cid] = (counts[cid] || 0) + 1; });
+        });
+        let maxVotes = 0;
+        Object.values(counts).forEach((v) => { if (v > maxVotes) maxVotes = v; });
+        const winnerIds = maxVotes > 0 ? Object.keys(counts).filter((cid) => counts[cid] === maxVotes) : [];
+        return {
+          categoryId: cat.id,
+          title: cat.title,
+          desc: cat.desc,
+          presenterId: cat.presenterId,
+          maxVotes,
+          winnerIds
+        };
+      });
+
+      return SHARE_PREFIX_REVEAL + encodePayload({
+        v: 2,
+        partyTitle: partyState.partyTitle,
+        versionName: partyState.versionName,
+        members: partyState.members.map((m) => ({ id: m.id, name: m.name, code: m.code })),
+        results
+      });
+    }
+
+    function checkAutoCloseAwardsVoting(shouldBroadcast = true) {
+      const { categories, votingOpen, votingClosed, votes } = partyState.awards;
+      if (!votingOpen || votingClosed || categories.length === 0 || partyState.members.length === 0) return false;
+      const memberIds = partyState.members.map((m) => m.id);
+      const allDone = categories.every((cat) => {
+        const catVotes = votes[cat.id] || {};
+        return memberIds.every((mid) => Array.isArray(catVotes[mid]) && catVotes[mid].length > 0);
+      });
+
+      if (allDone) {
+        partyState.awards.votingClosed = true;
+        partyState.awards.votingOpen = false;
+        partyState.awards.revealCode = generateRevealCode();
+        if (shouldBroadcast) {
+          SyncEngine.broadcast(partyState);
+        }
+        return true;
+      }
+      return false;
+    }
+
+    function renderAwardsVotingView(me) {
+      const { categories, votingOpen, votingClosed, votes } = partyState.awards;
+      const myAllDone = categories.every((cat) => Array.isArray(votes[cat.id]?.[me.id]) && votes[cat.id][me.id].length > 0);
+
+      const everyMemberAllDone = categories.length > 0 && partyState.members.every((m) =>
+        categories.every((cat) => Array.isArray(votes[cat.id]?.[m.id]) && votes[cat.id][m.id].length > 0)
+      );
+
+      if (votingClosed || everyMemberAllDone) {
+        return `
+          <div class="space-y-4">
+            <div class="party-card rounded-3xl p-7 text-center space-y-4 border-2 border-amber-400">
+              <div class="text-5xl animate-party-bounce">🏆🎊</div>
+              <h2 class="text-xl font-black text-amber-300 leading-snug">
+                모든 인원이 참여했어요!<br/>시상식 발표를 진행해주세요.
+              </h2>
+              <p class="text-xs text-rose-100/80 leading-relaxed">
+                참여자 전원의 비밀 투표가 모두 완료되었습니다.<br/>
+                아래 버튼을 눌러 시상식 발표 화면으로 이동해 수상자를 개봉해 주세요!
+              </p>
+              <button
+                onclick="uiState.activeTab='reveal'; render();"
+                class="w-full py-4 rounded-2xl party-gold-btn text-base"
+              >✉️ 시상식 발표 진행하러 가기</button>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="space-y-4">
+          <div class="party-card rounded-2xl p-4">
+            <h2 class="text-lg font-black text-amber-300">🏆 2026 연말 시상식 비밀 투표</h2>
+            <p class="text-xs text-rose-100/75 mt-0.5">
+              ${votingOpen ? '부문별 후보를 선택하고 비밀 투표를 제출하세요.' : '⏳ 관리자가 투표를 시작할 때까지 기다려 주세요.'}
+            </p>
+          </div>
+
+          ${!votingOpen ? `
+            <div class="party-card rounded-3xl p-8 text-center space-y-3">
+              <div class="text-4xl animate-party-bounce">🗳️</div>
+              <p class="text-sm font-bold text-amber-200">투표 시작 대기 중입니다.</p>
+            </div>
+          ` : myAllDone ? `
+            <div class="party-card rounded-3xl p-6 text-center space-y-4">
+              <div class="text-4xl">✅</div>
+              <h3 class="text-lg font-black text-emerald-300">${escapeHtml(me.name)}님 투표 완료!</h3>
+              <p class="text-xs text-rose-100/75">아직 투표하지 않은 멤버가 남아 있습니다. 한 기기 진행 시 다음 사람에게 넘겨주세요.</p>
+              <button
+                onclick="triggerPassDeviceScreen('${escapeHtml(me.name)}님의 투표가 완료되었습니다.')"
+                class="w-full py-3.5 rounded-xl party-gold-btn text-sm"
+              >📱 다음 사람에게 기기 건네주기</button>
+            </div>
+          ` : `
+            <div class="space-y-4">
+              ${categories.map((cat) => {
+                const selected = uiState.tempAwardSelections[cat.id] || [];
+                const presenter = partyState.members.find((m) => m.id === cat.presenterId);
+                return `
+                  <div class="party-card rounded-2xl p-4 space-y-3">
+                    <div class="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 class="text-base font-black text-amber-300">${escapeHtml(cat.title)}</h3>
+                        <p class="text-xs text-rose-100/75 mt-0.5">${escapeHtml(cat.desc)}</p>
+                      </div>
+                      <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10 text-amber-200 shrink-0">
+                        발표: ${escapeHtml(presenter?.name || '랜덤')}
+                      </span>
+                    </div>
+                    <div class="text-[11px] text-rose-200/70">
+                      ${cat.multiVote ? '복수 선택 가능' : '1명 선택'} · ${cat.allowSelfVote ? '본인 투표 가능' : '본인 투표 불가'}
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                      ${(cat.candidates || []).map((cid) => {
+                        const cand = partyState.members.find((m) => m.id === cid);
+                        if (!cand) return '';
+                        const isSelf = cid === me.id;
+                        const disabled = isSelf && !cat.allowSelfVote;
+                        const isSel = selected.includes(cid);
+                        return `
+                          <button
+                            type="button"
+                            ${disabled ? 'disabled' : ''}
+                            onclick="toggleAwardChoice('${cat.id}', '${cid}', ${cat.multiVote})"
+                            class="p-3 rounded-xl text-xs font-extrabold border text-left transition ${
+                              disabled
+                                ? 'opacity-35 bg-black/20 border-white/10 cursor-not-allowed'
+                                : isSel
+                                  ? 'bg-amber-400 text-[#240610] border-amber-300'
+                                  : 'bg-black/35 text-white border-white/15 hover:border-amber-400/50'
+                            }"
+                          >${isSel ? '✓ ' : ''}${escapeHtml(cand.name)} ${isSelf ? '(나)' : ''}</button>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+
+              <button onclick="submitAwardsVote('${me.id}')" class="w-full py-4 rounded-2xl party-gold-btn text-base">
+                🔒 비밀 투표 제출하기
+              </button>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function toggleAwardChoice(catId, candId, multi) {
+      const cur = uiState.tempAwardSelections[catId] || [];
+      if (multi) {
+        uiState.tempAwardSelections[catId] = cur.includes(candId) ? cur.filter((x) => x !== candId) : [...cur, candId];
+      } else {
+        uiState.tempAwardSelections[catId] = [candId];
+      }
+      render();
+    }
+
+    function submitAwardsVote(voterId) {
+      for (const cat of partyState.awards.categories) {
+        if (!(uiState.tempAwardSelections[cat.id] && uiState.tempAwardSelections[cat.id].length > 0)) {
+          showToast(`[${cat.title}] 후보를 선택해 주세요.`, 'warn');
+          return;
+        }
+      }
+
+      partyState.awards.categories.forEach((cat) => {
+        if (!partyState.awards.votes[cat.id]) partyState.awards.votes[cat.id] = {};
+        partyState.awards.votes[cat.id][voterId] = [...uiState.tempAwardSelections[cat.id]];
+        delete uiState.tempAwardSelections[cat.id];
+      });
+
+      const becameAllDone = checkAutoCloseAwardsVoting(false);
+      SyncEngine.broadcast(partyState);
+
+      if (becameAllDone) {
+        uiState.passDeviceMode = false;
+        showToast('🎉 모든 인원이 참여했어요! 시상식 발표를 진행해주세요.', 'success');
+        render();
+        return;
+      }
+
+      triggerPassDeviceScreen('비밀 투표가 제출되었습니다.');
+    }
+
+    function renderAwardsRevealView(me) {
+      let bundle = null;
+      if (uiState.revealCodeInput && uiState.revealCodeInput.startsWith(SHARE_PREFIX_REVEAL)) {
+        bundle = decodePayload(uiState.revealCodeInput.slice(SHARE_PREFIX_REVEAL.length));
+      } else if (partyState.awards.revealCode && partyState.awards.revealCode.startsWith(SHARE_PREFIX_REVEAL)) {
+        bundle = decodePayload(partyState.awards.revealCode.slice(SHARE_PREFIX_REVEAL.length));
+      }
+
+      const results = bundle?.results || [];
+      const memberList = bundle?.members || partyState.members;
+
+      return `
+        <div class="space-y-4">
+          <div class="party-card rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-lg font-black text-amber-300">✉️ 시상식 수상자 발표</h2>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-amber-400/20 text-amber-200 font-bold">
+                내 계정: ${escapeHtml(me.name)}
+              </span>
+            </div>
+            <div class="flex gap-2">
+              <input
+                type="text"
+                value="${escapeHtml(uiState.revealCodeInput)}"
+                oninput="uiState.revealCodeInput = this.value"
+                placeholder="발표 코드(R-...) 입력 또는 자동 연동"
+                class="flex-1 bg-black/40 border border-amber-400/30 rounded-xl px-3 py-2 text-xs text-white"
+              />
+              <button onclick="render()" class="px-3.5 py-2 rounded-xl bg-amber-400/25 text-amber-200 text-xs font-bold shrink-0">불러오기</button>
+            </div>
+          </div>
+
+          ${results.length === 0 ? `
+            <div class="party-card rounded-3xl p-8 text-center space-y-2">
+              <div class="text-4xl">💌</div>
+              <p class="text-sm font-bold text-amber-200">아직 발표 가능한 투표 결과가 없습니다.</p>
+            </div>
+          ` : `
+            <div class="space-y-4">
+              ${results.map((item, idx) => {
+                const isMine = item.presenterId === me.id;
+                const presenter = memberList.find((m) => m.id === item.presenterId);
+                const revealed = Boolean(partyState.awards.revealedCategories[item.categoryId]);
+                const nextItem = results[idx + 1];
+                const nextPresenter = nextItem ? memberList.find((m) => m.id === nextItem.presenterId) : null;
+                const winners = (item.winnerIds || []).map((wid) => memberList.find((m) => m.id === wid)?.name || '미정');
+
+                return `
+                  <div class="rounded-3xl p-5 transition-all ${
+                    isMine
+                      ? 'bg-gradient-to-br from-amber-500/25 via-[#3d0e21] to-[#240610] border-2 border-amber-400 shadow-[0_0_24px_rgba(245,196,81,0.28)]'
+                      : 'party-card'
+                  }">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <span class="text-xs font-black px-2.5 py-0.5 rounded-full ${
+                        isMine ? 'bg-amber-400 text-[#240610]' : 'bg-white/10 text-rose-200'
+                      }">
+                        ${isMine ? '🎤 내가 발표할 부문!' : `발표자: ${escapeHtml(presenter?.name || '미정')}`}
+                      </span>
+                      <span class="text-xs text-rose-200/60">#${idx + 1}</span>
+                    </div>
+
+                    <h3 class="text-lg font-black text-white">${escapeHtml(item.title)}</h3>
+                    <p class="text-xs text-rose-100/75 mt-0.5 mb-4">${escapeHtml(item.desc)}</p>
+
+                    ${revealed ? `
+                      <div class="animate-envelope p-5 rounded-2xl bg-gradient-to-b from-amber-300 to-amber-500 text-[#240610] text-center space-y-1.5 shadow-xl">
+                        <div class="text-xs font-black tracking-wider">
+                          ${winners.length > 1 ? '🎊 공동수상 발표 🎊' : '🏆 수상자 발표 🏆'}
+                        </div>
+                        <div class="text-2xl font-black">
+                          ${winners.length > 0 ? winners.map((w) => escapeHtml(w)).join(' · ') : '득표 없음'}
+                        </div>
+                        <div class="text-xs font-bold opacity-80">
+                          ${item.maxVotes}표 · ${winners.length > 1 ? `공동 ${winners.length}명 수상` : '단독 수상'}
+                        </div>
+                      </div>
+
+                      ${nextItem ? `
+                        <div class="mt-3 p-3 rounded-xl bg-black/40 border border-white/10 text-xs flex items-center justify-between">
+                          <span>👉 다음 시상: <strong>${escapeHtml(nextItem.title)}</strong></span>
+                          <span class="text-amber-300 font-bold">발표: ${escapeHtml(nextPresenter?.name || '')}</span>
+                        </div>
+                      ` : `
+                        <div class="mt-3 p-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-xs text-emerald-200 text-center font-bold">
+                          🥂 모든 시상식 발표가 마무리되었습니다!
+                        </div>
+                      `}
+                    ` : `
+                      <div class="p-4 rounded-2xl bg-black/45 border border-amber-400/30 text-center space-y-3">
+                        <div class="text-3xl">✉️🔒</div>
+                        <p class="text-xs text-amber-200 font-semibold">
+                          발표자 <strong>${escapeHtml(presenter?.name || '')}</strong>님의 4자리 참여코드 입력 시 수상자가 공개됩니다.
+                        </p>
+                        <div class="flex gap-2 max-w-xs mx-auto">
+                          <input
+                            type="password"
+                            inputmode="numeric"
+                            maxlength="4"
+                            id="open-code-${item.categoryId}"
+                            oninput="if(this.value.length===4) openAwardByPresenterCode('${item.categoryId}', '${presenter?.code || ''}', this.value)"
+                            placeholder="발표자 코드"
+                            class="flex-1 bg-[#1b050d] border border-amber-400/40 rounded-xl px-3 py-2 text-center font-mono text-base font-black text-amber-300"
+                          />
+                          <button
+                            onclick="const i=document.getElementById('open-code-${item.categoryId}'); openAwardByPresenterCode('${item.categoryId}', '${presenter?.code || ''}', i?i.value:'');"
+                            class="px-3.5 py-2 rounded-xl party-gold-btn text-xs"
+                          >개봉</button>
+                        </div>
+                      </div>
+                    `}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function openAwardByPresenterCode(catId, expectedCode, typedCode) {
+      if ((typedCode || '').trim() !== expectedCode) {
+        showToast('해당 부문 발표자의 참여코드와 일치하지 않습니다.', 'error');
+        return;
+      }
+      partyState.awards.revealedCategories[catId] = true;
+      SyncEngine.broadcast(partyState);
+      showToast('✉️ 편지가 개봉되며 수상자가 공개되었습니다!', 'success');
+      render();
+    }
+
+    function renderGoldenBellView(me, isAdmin) {
+      const gb = partyState.goldenBell;
+      const isSeparateMc = Boolean(me && gb.separateMcId === me.id);
+      const canControl = isAdmin || isSeparateMc;
+      const cardClass = isAdmin ? 'admin-card rounded-2xl p-5' : 'party-card rounded-2xl p-5';
+      const q = gb.questions[gb.currentIdx];
+
+      const selectedCats = gb.selectedCategories || ['상식'];
+      const totalSelectedQs = selectedCats.reduce((sum, c) => sum + Math.max(1, Number(gb.categoryCounts?.[c] ?? 1)), 0);
+      const previewPts = allocate100Points(totalSelectedQs);
+
+      const myTeamKey = gb.teams.A.includes(me?.id) ? 'A' : (gb.teams.B.includes(me?.id) ? 'B' : '');
+      const isMyTeamRep = Boolean(me && myTeamKey && gb.representatives?.[myTeamKey] === me.id);
+      const canChooseOption = Boolean(me && !isSeparateMc && (gb.mode === 'solo' || isMyTeamRep));
+
+      const myChosenIdx = (me && q) ? gb.playerAnswers?.[q.id]?.[me.id] : undefined;
+      const hasAnswered = myChosenIdx !== undefined && myChosenIdx !== null;
+
+      let winnerBanner = '';
+      if (gb.status === 'finished') {
+        const entries = gb.mode === 'team'
+          ? [
+              { label: 'A팀', score: gb.scores['A'] || 0 },
+              { label: 'B팀', score: gb.scores['B'] || 0 }
+            ]
+          : partyState.members.map((m) => ({ label: m.name, score: gb.scores[m.id] || 0 }));
+        const maxS = Math.max(...entries.map((e) => e.score), 0);
+        const tops = entries.filter((e) => e.score === maxS);
+        winnerBanner = tops.length > 1
+          ? `🎊 공동 우승 (${maxS}점): ${tops.map((t) => t.label).join(' & ')}`
+          : `🏆 최종 우승 (${maxS}점): ${tops[0]?.label || ''}`;
+      }
+
+      return `
+        <div class="space-y-4">
+          ${!isAdmin && me ? `
+            <div class="${cardClass} flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs">
+                <span class="font-black text-amber-300">🎙️ 별도 사회자 모드:</span>
+                <span class="text-rose-100/80 ml-1">
+                  ${gb.separateMcId
+                    ? `현재 사회자: <strong>${escapeHtml(partyState.members.find((m) => m.id === gb.separateMcId)?.name || '')}</strong>`
+                    : '별도 사회자 미지정'}
+                </span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <select
+                  onchange="setSeparateGoldenBellMc(this.value)"
+                  class="bg-[#1b050d] border border-amber-400/40 rounded-lg px-2.5 py-1.5 text-xs font-bold text-amber-200"
+                >
+                  <option value="">별도 사회자 없음</option>
+                  ${partyState.members.map((m) => `<option value="${m.id}" ${gb.separateMcId === m.id ? 'selected' : ''}>${escapeHtml(m.name)} 사회자</option>`).join('')}
+                </select>
+                ${gb.separateMcId !== me.id ? `
+                  <button onclick="setSeparateGoldenBellMc('${me.id}')" class="px-2.5 py-1.5 rounded-lg bg-amber-400/20 text-amber-200 text-xs font-bold">내가 사회자</button>
+                ` : ''}
+              </div>
+            </div>
+          ` : ''}
+
+          ${isAdmin ? `
+            <div class="${cardClass} space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-base font-black text-slate-900">🔔 골든벨 퀴즈 출제 & 규칙 설정</h2>
+                  <p class="text-xs text-slate-500">분야 복수 선택, 분야별 문항 수 지정, 100점 총점 정수 자동 배분, AI 생성 및 커스텀 수기 작성 지원</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button onclick="generateAIGoldenBellSet()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">
+                    🤖 AI 문제 자동 생성/채우기
+                  </button>
+                  <button onclick="openGoldenBellPrepGate()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">
+                    ▶️ 퀴즈 준비/시작 단계 열기
+                  </button>
+                </div>
+              </div>
+
+              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-black text-slate-800">1. 퀴즈 분야 복수 선택 & 분야별 출제 문항 수</span>
+                  <span class="text-xs font-extrabold text-indigo-700">
+                    총 ${totalSelectedQs}문항 · 배점 합계 ${previewPts.reduce((a, b) => a + b, 0)}점 (${previewPts.join(' + ')})
+                  </span>
+                </div>
+
+                <div class="grid sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                  ${CATEGORIES_LIST.map((cat) => {
+                    const checked = selectedCats.includes(cat);
+                    const cnt = Math.max(0, Number(gb.categoryCounts?.[cat] ?? 0));
+                    const bankLen = cat === '커스텀' ? (gb.customBank?.length || 0) : (QUIZ_BANK[cat]?.length || 0);
+                    return `
+                      <div class="p-3 rounded-xl bg-white border ${checked ? 'border-indigo-500 ring-1 ring-indigo-500' : 'border-slate-200'} space-y-2">
+                        <div class="flex items-center justify-between">
+                          <label class="inline-flex items-center gap-2 text-xs font-black cursor-pointer">
+                            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleGBCategory('${cat}', this.checked)" />
+                            <span>${cat}</span>
+                          </label>
+                          <span class="text-[11px] text-slate-400">뱅크 ${bankLen}문항</span>
+                        </div>
+                        <div class="flex items-center justify-between text-xs">
+                          <span class="text-slate-600 font-semibold">출제 수:</span>
+                          <div class="flex items-center gap-1">
+                            <button type="button" onclick="adjustGBCategoryCount('${cat}', -1)" class="w-6 h-6 rounded bg-slate-100 font-black">-</button>
+                            <input
+                              type="number"
+                              min="0"
+                              max="20"
+                              value="${cnt}"
+                              onchange="setGBCategoryCount('${cat}', Number(this.value))"
+                              class="w-12 text-center border border-slate-300 rounded font-bold py-0.5"
+                            />
+                            <button type="button" onclick="adjustGBCategoryCount('${cat}', 1)" class="w-6 h-6 rounded bg-slate-100 font-black">+</button>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div class="grid sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label class="block font-bold mb-1">진행 모드</label>
+                  <select onchange="partyState.goldenBell.mode = this.value; SyncEngine.broadcast(partyState); render();" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-bold">
+                    <option value="team" ${gb.mode === 'team' ? 'selected' : ''}>팀전 (대표참여자 준비·선택)</option>
+                    <option value="solo" ${gb.mode === 'solo' ? 'selected' : ''}>개인전 (전원 보기 선택)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-bold mb-1">문제 제한시간(초)</label>
+                  <input type="number" min="5" max="180" value="${gb.timeLimitSec}" onchange="partyState.goldenBell.timeLimitSec = Number(this.value); SyncEngine.broadcast(partyState);" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-bold" />
+                </div>
+                <div>
+                  <label class="block font-bold mb-1">별도 사회자 지정</label>
+                  <select onchange="setSeparateGoldenBellMc(this.value)" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-bold">
+                    <option value="">관리자 직접 진행</option>
+                    ${partyState.members.map((m) => `<option value="${m.id}" ${gb.separateMcId === m.id ? 'selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+
+              ${gb.mode === 'team' ? `
+                <div class="grid sm:grid-cols-2 gap-3 text-xs">
+                  <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="font-black text-blue-900">🔵 A팀 멤버 & 대표참여자</span>
+                      <select onchange="setTeamRepresentative('A', this.value)" class="bg-white border border-blue-300 rounded px-2 py-1 font-bold">
+                        ${gb.teams.A.map((id) => {
+                          const m = partyState.members.find((x) => x.id === id);
+                          return m ? `<option value="${id}" ${gb.representatives.A === id ? 'selected' : ''}>대표: ${escapeHtml(m.name)}</option>` : '';
+                        }).join('')}
+                      </select>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${gb.teams.A.map((id) => {
+                        const m = partyState.members.find((x) => x.id === id);
+                        return m ? `<button type="button" onclick="moveGBTeam('${id}', 'B')" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold">${escapeHtml(m.name)} → B팀</button>` : '';
+                      }).join('')}
+                    </div>
+                  </div>
+
+                  <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="font-black text-rose-900">🔴 B팀 멤버 & 대표참여자</span>
+                      <select onchange="setTeamRepresentative('B', this.value)" class="bg-white border border-rose-300 rounded px-2 py-1 font-bold">
+                        ${gb.teams.B.map((id) => {
+                          const m = partyState.members.find((x) => x.id === id);
+                          return m ? `<option value="${id}" ${gb.representatives.B === id ? 'selected' : ''}>대표: ${escapeHtml(m.name)}</option>` : '';
+                        }).join('')}
+                      </select>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${gb.teams.B.map((id) => {
+                        const m = partyState.members.find((x) => x.id === id);
+                        return m ? `<button type="button" onclick="moveGBTeam('${id}', 'A')" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">← A팀 ${escapeHtml(m.name)}</button>` : '';
+                      }).join('')}
+                    </div>
+                  </div>
+                </div>
+              ` : ''}
+
+              <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="text-sm font-black text-slate-900">✍️ 커스텀 퀴즈 수기 출제 & AI 기본틀 수정</h3>
+                    <p class="text-[11px] text-slate-600">직접 문제와 보기 1~4, 정답 번호를 작성하거나 'AI 기본틀 채우기'로 틀을 만든 뒤 수정해 추가하세요.</p>
+                  </div>
+                  <button type="button" onclick="fillCustomQuizAITemplate()" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold">
+                    ✨ AI 기본틀 채우기
+                  </button>
+                </div>
+
+                <div class="space-y-2 text-xs">
+                  <input
+                    type="text"
+                    value="${escapeHtml(uiState.customForm.q)}"
+                    oninput="uiState.customForm.q = this.value"
+                    placeholder="커스텀 퀴즈 질문을 입력하세요"
+                    class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 font-bold"
+                  />
+                  <div class="grid grid-cols-2 gap-2">
+                    <input type="text" value="${escapeHtml(uiState.customForm.opt0)}" oninput="uiState.customForm.opt0 = this.value" placeholder="보기 1" class="bg-white border border-slate-300 rounded-lg px-3 py-1.5" />
+                    <input type="text" value="${escapeHtml(uiState.customForm.opt1)}" oninput="uiState.customForm.opt1 = this.value" placeholder="보기 2" class="bg-white border border-slate-300 rounded-lg px-3 py-1.5" />
+                    <input type="text" value="${escapeHtml(uiState.customForm.opt2)}" oninput="uiState.customForm.opt2 = this.value" placeholder="보기 3" class="bg-white border border-slate-300 rounded-lg px-3 py-1.5" />
+                    <input type="text" value="${escapeHtml(uiState.customForm.opt3)}" oninput="uiState.customForm.opt3 = this.value" placeholder="보기 4" class="bg-white border border-slate-300 rounded-lg px-3 py-1.5" />
+                  </div>
+                  <div class="grid sm:grid-cols-2 gap-2">
+                    <div>
+                      <label class="block text-[11px] font-bold mb-1">정답 선택</label>
+                      <select onchange="uiState.customForm.answerIndex = Number(this.value)" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 font-bold">
+                        <option value="0" ${uiState.customForm.answerIndex === 0 ? 'selected' : ''}>보기 1이 정답</option>
+                        <option value="1" ${uiState.customForm.answerIndex === 1 ? 'selected' : ''}>보기 2가 정답</option>
+                        <option value="2" ${uiState.customForm.answerIndex === 2 ? 'selected' : ''}>보기 3이 정답</option>
+                        <option value="3" ${uiState.customForm.answerIndex === 3 ? 'selected' : ''}>보기 4가 정답</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-bold mb-1">힌트/해설</label>
+                      <input type="text" value="${escapeHtml(uiState.customForm.hint)}" oninput="uiState.customForm.hint = this.value" placeholder="힌트 또는 해설 입력" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2" />
+                    </div>
+                  </div>
+                  <button type="button" onclick="saveCustomQuizItem()" class="w-full py-2.5 rounded-xl bg-slate-900 text-white font-extrabold">
+                    + 커스텀 퀴즈 목록에 저장/추가
+                  </button>
+                </div>
+
+                <div class="space-y-1.5 pt-2 border-t border-amber-200">
+                  <div class="text-[11px] font-extrabold text-slate-700">등록된 커스텀 문제 (${gb.customBank.length}개)</div>
+                  ${gb.customBank.map((item, i) => `
+                    <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-slate-200 text-xs">
+                      <div class="truncate">
+                        <span class="font-bold text-indigo-700">[정답: ${escapeHtml(item.options[item.answerIndex] || '')}]</span>
+                        ${escapeHtml(item.q)}
+                      </div>
+                      <div class="flex gap-1.5 shrink-0">
+                        <button type="button" onclick="loadCustomIntoEditor(${i})" class="px-2 py-1 rounded bg-slate-100 font-bold">수정불러오기</button>
+                        <button type="button" onclick="deleteCustomQuizItem(${i})" class="px-2 py-1 rounded bg-rose-50 text-rose-600 font-bold">삭제</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${gb.status === 'prep' && gb.mode === 'team' ? `
+            <div class="${cardClass} text-center space-y-4 border-2 border-amber-400">
+              <div class="text-4xl">🤝🔔</div>
+              <h3 class="text-lg font-black ${isAdmin ? 'text-slate-900' : 'text-amber-300'}">팀 대표참여자 준비 확인</h3>
+              <p class="text-xs opacity-80">
+                사전 세팅된 골든벨 퀴즈(${gb.questions.length}문제, 총 100점)를 시작하기 전에<br/>
+                각 팀의 대표참여자가 <strong>준비완료</strong> 버튼을 눌러 주세요!
+              </p>
+
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                ${['A', 'B'].map((tKey) => {
+                  const repId = gb.representatives[tKey];
+                  const repMember = partyState.members.find((m) => m.id === repId);
+                  const ready = Boolean(gb.repReady[tKey]);
+                  const amIRep = me && repId === me.id;
+                  return `
+                    <div class="p-4 rounded-2xl ${isAdmin ? 'bg-slate-50 border border-slate-300' : 'bg-black/40 border border-white/15'} space-y-2">
+                      <div class="font-black text-sm">${tKey}팀 대표: ${escapeHtml(repMember?.name || '미지정')}</div>
+                      <div class="font-extrabold ${ready ? 'text-emerald-400' : 'text-amber-300'}">
+                        ${ready ? '✅ 준비완료!' : '⏳ 준비 대기 중'}
+                      </div>
+                      ${(amIRep || isAdmin) ? `
+                        <button
+                          onclick="toggleTeamRepReady('${tKey}')"
+                          class="w-full py-2 rounded-xl font-extrabold ${ready ? 'bg-emerald-600 text-white' : (isAdmin ? 'bg-slate-900 text-white' : 'party-gold-btn')}"
+                        >${ready ? '준비 취소' : '✋ 준비완료 누르기'}</button>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              ${(gb.repReady.A && gb.repReady.B) ? `
+                <button
+                  onclick="launchGoldenBellQuestions()"
+                  class="w-full py-3.5 rounded-2xl ${isAdmin ? 'bg-indigo-600 text-white' : 'party-gold-btn'} text-sm font-black"
+                >🚀 대표참여자 전원 준비완료! 본 퀴즈 시작</button>
+              ` : (isAdmin ? `
+                <button onclick="launchGoldenBellQuestions()" class="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 text-xs font-bold">
+                  (MC 즉시 시작)
+                </button>
+              ` : '')}
+            </div>
+          ` : ''}
+
+          ${(gb.status === 'playing' || gb.status === 'finished') && q ? `
+            <div class="${cardClass} space-y-4">
+              <div class="flex items-center justify-between">
+                <span class="px-3 py-1 rounded-full text-xs font-extrabold ${isAdmin ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-400/20 text-amber-300'}">
+                  ${escapeHtml(q.category)} · Q${gb.currentIdx + 1}/${gb.questions.length} (${q.points}점)
+                </span>
+                <span data-timer-type="goldenbell" class="font-mono text-xl font-black">
+                  00:${String(getRemainingSeconds(gb.timer)).padStart(2, '0')}
+                </span>
+              </div>
+
+              <div class="p-4 rounded-2xl ${isAdmin ? 'bg-slate-50 border border-slate-200' : 'bg-black/45 border border-amber-400/30'} space-y-2">
+                <div class="text-base sm:text-lg font-black leading-snug">${escapeHtml(q.q)}</div>
+                <div class="text-xs opacity-75">💡 힌트: ${escapeHtml(q.hint || '')}</div>
+              </div>
+
+              <div class="space-y-2">
+                <div class="text-xs font-bold opacity-80">
+                  ${gb.mode === 'solo'
+                    ? '개인전: 4개 보기 중 정답을 선택하세요.'
+                    : `팀전: 대표참여자(${escapeHtml(partyState.members.find((m) => m.id === gb.representatives.A)?.name || '')}, ${escapeHtml(partyState.members.find((m) => m.id === gb.representatives.B)?.name || '')})만 답을 선택할 수 있습니다.`}
+                </div>
+
+                <div class="grid sm:grid-cols-2 gap-2.5">
+                  ${(q.options || []).map((optText, idx) => {
+                    const isCorrectOpt = idx === q.answerIndex;
+                    const isMyPick = hasAnswered && myChosenIdx === idx;
+                    const revealState = gb.showAnswer || gb.status === 'finished';
+
+                    let btnStyle = isAdmin
+                      ? 'bg-white border-slate-300 text-slate-900 hover:bg-slate-50'
+                      : 'bg-black/40 border-amber-400/30 text-white hover:border-amber-400';
+
+                    if (revealState) {
+                      if (isCorrectOpt) {
+                        btnStyle = 'bg-emerald-600 border-emerald-300 text-white font-black ring-2 ring-emerald-300';
+                      } else if (isMyPick && !isCorrectOpt) {
+                        btnStyle = 'bg-rose-600 border-rose-300 text-white font-black ring-2 ring-rose-300';
+                      }
+                    } else if (isMyPick) {
+                      btnStyle = 'bg-amber-400 border-amber-200 text-slate-950 font-black';
+                    }
+
+                    const disabledOpt = !canChooseOption || gb.status === 'finished' || hasAnswered || gb.showAnswer;
+
+                    return `
+                      <button
+                        type="button"
+                        ${disabledOpt ? 'disabled' : ''}
+                        onclick="submitGoldenBellOption('${q.id}', '${me ? me.id : ''}', ${idx})"
+                        class="p-3.5 rounded-xl border text-left text-xs sm:text-sm font-bold transition flex items-center justify-between gap-2 ${btnStyle} ${disabledOpt && !revealState ? 'opacity-70 cursor-not-allowed' : ''}"
+                      >
+                        <span><strong>${idx + 1}.</strong> ${escapeHtml(optText)}</span>
+                        <span class="text-xs font-black shrink-0">
+                          ${revealState && isCorrectOpt ? '⭕ 정답' : ''}
+                          ${revealState && isMyPick && !isCorrectOpt ? '❌ 내 선택' : ''}
+                          ${!revealState && isMyPick ? '✓ 선택됨' : ''}
+                        </span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+
+                ${hasAnswered && !(gb.showAnswer || gb.status === 'finished') ? `<div class="p-3 rounded-xl text-xs font-extrabold bg-amber-500/20 border border-amber-400 text-amber-200">🔒 답이 고정되었습니다. 모두 제출하면 3초 후 정답이 공개됩니다.</div>` : ''}
+                ${hasAnswered && (gb.showAnswer || gb.status === 'finished') ? `
+                  <div class="p-3 rounded-xl text-xs font-extrabold ${
+                    myChosenIdx === q.answerIndex
+                      ? 'bg-emerald-500/20 border border-emerald-400 text-emerald-200'
+                      : 'bg-rose-500/20 border border-rose-400 text-rose-200'
+                  }">
+                    ${myChosenIdx === q.answerIndex
+                      ? `🎉 정답입니다! (+${q.points}점) 정답은 [${q.answerIndex + 1}번: ${escapeHtml(q.options[q.answerIndex])}]입니다.`
+                      : `💥 오답입니다! 내가 고른 [${myChosenIdx + 1}번]은 오답이며, 정답은 [${q.answerIndex + 1}번: ${escapeHtml(q.options[q.answerIndex])}]입니다.`}
+                  </div>
+                ` : ''}
+              </div>
+
+              ${canControl ? `
+                <div class="p-4 rounded-2xl ${isAdmin ? 'bg-slate-100 border border-slate-200' : 'bg-black/50 border border-amber-400/40'} space-y-3 text-xs">
+                  <div class="font-black">🎙️ 사회자 / MC 수기 정답 확정 & 점수 부여 (+${q.points}점)</div>
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      onclick="revealGoldenBell()"
+                      class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-extrabold"
+                    >✅ 정답 확정 및 공개</button>
+
+                    ${gb.mode === 'team' ? `
+                      <button onclick="manualJudgeGBTeam('A', ${q.points})" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white font-extrabold">
+                        🔵 A팀 정답 확정 (+${q.points}점)
+                      </button>
+                      <button onclick="manualJudgeGBTeam('B', ${q.points})" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white font-extrabold">
+                        🔴 B팀 정답 확정 (+${q.points}점)
+                      </button>
+                    ` : partyState.members.map((m) => `
+                      <button onclick="manualJudgeGBSolo('${m.id}', ${q.points})" class="px-3 py-2 rounded-xl bg-indigo-600 text-white font-extrabold">
+                        ${escapeHtml(m.name)} 정답 (+${q.points}점)
+                      </button>
+                    `).join('')}
+
+                    ${gb.currentIdx < gb.questions.length - 1 ? `
+                      <button onclick="nextGoldenBellQ()" class="px-3.5 py-2 rounded-xl ${isAdmin ? 'bg-slate-900 text-white' : 'party-gold-btn'} font-extrabold">다음 문제 →</button>
+                    ` : `
+                      <button onclick="finishGoldenBell()" class="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold">🏁 최종 우승 발표</button>
+                    `}
+                  </div>
+                </div>
+              ` : ''}
+
+              <div class="p-3.5 rounded-xl ${isAdmin ? 'bg-slate-50 border border-slate-200' : 'bg-black/40'} space-y-2 text-xs">
+                <div class="font-extrabold">📊 점수 현황 (총점 100점)</div>
+                <div class="grid grid-cols-2 gap-2">
+                  ${gb.mode === 'team' ? `
+                    <div class="p-2.5 rounded-lg ${isAdmin ? 'bg-white border' : 'bg-white/5'} flex justify-between font-bold">
+                      <span>🔵 A팀 (대표: ${escapeHtml(partyState.members.find((m) => m.id === gb.representatives.A)?.name || '')})</span>
+                      <span class="font-black">${gb.scores['A'] || 0}점</span>
+                    </div>
+                    <div class="p-2.5 rounded-lg ${isAdmin ? 'bg-white border' : 'bg-white/5'} flex justify-between font-bold">
+                      <span>🔴 B팀 (대표: ${escapeHtml(partyState.members.find((m) => m.id === gb.representatives.B)?.name || '')})</span>
+                      <span class="font-black">${gb.scores['B'] || 0}점</span>
+                    </div>
+                  ` : partyState.members.map((m) => `
+                    <div class="p-2 rounded-lg ${isAdmin ? 'bg-white border' : 'bg-white/5'} flex justify-between font-bold">
+                      <span>${escapeHtml(m.name)}</span>
+                      <span class="font-black">${gb.scores[m.id] || 0}점</span>
+                    </div>
+                  `).join('')}
+                </div>
+                ${winnerBanner ? `
+                  <div class="p-3 rounded-xl bg-amber-400 text-slate-950 font-black text-sm text-center">${winnerBanner}</div>
+                ` : ''}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function toggleGBCategory(cat, checked) {
+      const gb = partyState.goldenBell;
+      let list = [...(gb.selectedCategories || [])];
+      if (checked) {
+        if (!list.includes(cat)) list.push(cat);
+        if (!gb.categoryCounts[cat] || gb.categoryCounts[cat] < 1) gb.categoryCounts[cat] = 1;
+      } else {
+        list = list.filter((x) => x !== cat);
+        if (list.length === 0) list = ['상식'];
+      }
+      gb.selectedCategories = list;
+      gb.questions = buildGoldenBellQuestions(gb.selectedCategories, gb.categoryCounts);
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function adjustGBCategoryCount(cat, delta) {
+      const gb = partyState.goldenBell;
+      const cur = Math.max(0, Number(gb.categoryCounts[cat] ?? 0));
+      setGBCategoryCount(cat, Math.max(0, cur + delta));
+    }
+
+    function setGBCategoryCount(cat, val) {
+      const gb = partyState.goldenBell;
+      const clean = Math.max(0, Math.min(20, Number(val) || 0));
+      gb.categoryCounts[cat] = clean;
+      if (clean > 0 && !gb.selectedCategories.includes(cat)) {
+        gb.selectedCategories.push(cat);
+      } else if (clean === 0 && gb.selectedCategories.length > 1) {
+        gb.selectedCategories = gb.selectedCategories.filter((x) => x !== cat);
+      }
+      gb.questions = buildGoldenBellQuestions(gb.selectedCategories, gb.categoryCounts);
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function generateAIGoldenBellSet() {
+      const gb = partyState.goldenBell;
+      gb.questions = buildGoldenBellQuestions(gb.selectedCategories, gb.categoryCounts);
+      SyncEngine.broadcast(partyState);
+      showToast(`🤖 AI가 ${gb.selectedCategories.join(', ')} 분야 ${gb.questions.length}문항(총 100점)을 생성했습니다!`, 'success');
+      render();
+    }
+
+    function fillCustomQuizAITemplate() {
+      const idx = (partyState.goldenBell.customBank?.length || 0) + 1;
+      uiState.customForm = {
+        q: `[AI 기본틀 #${idx}] 2026 연말 우정 파티에서 가장 먼저 외쳐야 할 구호는?`,
+        opt0: '2026년 수고했어, 2027년도 함께!',
+        opt1: '배고프다 야식 시키자!',
+        opt2: '게임 룰 다시 설명해 주세요!',
+        opt3: '건배! 짠!',
+        answerIndex: 0,
+        hint: '연말 우정 파티의 따뜻한 건배/응원 멘트입니다.'
+      };
+      showToast('AI 커스텀 퀴즈 기본틀이 입력란에 채워졌습니다. 원하는 대로 수정해 보세요!', 'info');
+      render();
+    }
+
+    function saveCustomQuizItem() {
+      const f = uiState.customForm;
+      if (!f.q.trim() || !f.opt0.trim() || !f.opt1.trim()) {
+        showToast('문제와 최소 보기 1, 2를 입력해 주세요.', 'warn');
+        return;
+      }
+      const item = {
+        q: f.q.trim(),
+        options: [
+          f.opt0.trim(),
+          f.opt1.trim(),
+          (f.opt2 || '보기 3').trim(),
+          (f.opt3 || '보기 4').trim()
+        ],
+        answerIndex: Number(f.answerIndex) || 0,
+        hint: (f.hint || '직접 출제한 커스텀 문제입니다.').trim()
+      };
+      partyState.goldenBell.customBank.push(item);
+      if (!partyState.goldenBell.selectedCategories.includes('커스텀')) {
+        partyState.goldenBell.selectedCategories.push('커스텀');
+      }
+      partyState.goldenBell.categoryCounts['커스텀'] = Math.max(1, Number(partyState.goldenBell.categoryCounts['커스텀'] || 0));
+      partyState.goldenBell.questions = buildGoldenBellQuestions(partyState.goldenBell.selectedCategories, partyState.goldenBell.categoryCounts);
+
+      uiState.customForm = { q: '', opt0: '', opt1: '', opt2: '', opt3: '', answerIndex: 0, hint: '' };
+      SyncEngine.broadcast(partyState);
+      showToast('커스텀 퀴즈가 추가되었습니다!', 'success');
+      render();
+    }
+
+    function loadCustomIntoEditor(idx) {
+      const item = partyState.goldenBell.customBank[idx];
+      if (!item) return;
+      uiState.customForm = {
+        q: item.q,
+        opt0: item.options[0] || '',
+        opt1: item.options[1] || '',
+        opt2: item.options[2] || '',
+        opt3: item.options[3] || '',
+        answerIndex: item.answerIndex || 0,
+        hint: item.hint || ''
+      };
+      render();
+    }
+
+    function deleteCustomQuizItem(idx) {
+      partyState.goldenBell.customBank.splice(idx, 1);
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function moveGBTeam(memberId, targetTeam) {
+      const gb = partyState.goldenBell;
+      gb.teams.A = gb.teams.A.filter((x) => x !== memberId);
+      gb.teams.B = gb.teams.B.filter((x) => x !== memberId);
+      gb.teams[targetTeam].push(memberId);
+      if (!gb.teams.A.includes(gb.representatives.A)) gb.representatives.A = gb.teams.A[0] || '';
+      if (!gb.teams.B.includes(gb.representatives.B)) gb.representatives.B = gb.teams.B[0] || '';
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function setTeamRepresentative(teamKey, memberId) {
+      partyState.goldenBell.representatives[teamKey] = memberId;
+      partyState.goldenBell.repReady[teamKey] = false;
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function setSeparateGoldenBellMc(memberId) {
+      partyState.goldenBell.separateMcId = memberId;
+      SyncEngine.broadcast(partyState);
+      showToast(memberId ? '별도 사회자가 지정되었습니다.' : '별도 사회자 지정이 해제되었습니다.', 'info');
+      render();
+    }
+
+    function openGoldenBellPrepGate() {
+      const gb = partyState.goldenBell;
+      if (!gb.questions || gb.questions.length === 0) {
+        gb.questions = buildGoldenBellQuestions(gb.selectedCategories, gb.categoryCounts);
+      }
+      gb.scores = {};
+      gb.playerAnswers = {};
+      gb.scored = {};
+      gb.manualJudged = {};
+      gb.currentIdx = 0;
+      gb.showAnswer = false;
+      gb.manualWinningTeam = '';
+
+      if (gb.mode === 'team') {
+        gb.repReady = { A: false, B: false };
+        gb.status = 'prep';
+        showToast('팀 대표참여자의 준비완료 버튼을 기다립니다.', 'info');
+      } else {
+        launchGoldenBellQuestions();
+        return;
+      }
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function toggleTeamRepReady(teamKey) {
+      partyState.goldenBell.repReady[teamKey] = !partyState.goldenBell.repReady[teamKey];
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function launchGoldenBellQuestions() {
+      const gb = partyState.goldenBell;
+      gb.status = 'playing';
+      gb.currentIdx = 0;
+      gb.showAnswer = false;
+      gb.timer = {
+        running: true,
+        startedAt: Date.now(),
+        durationSec: gb.timeLimitSec,
+        remainingSec: gb.timeLimitSec
+      };
+      SyncEngine.broadcast(partyState);
+      showToast('🔔 골든벨 퀴즈가 시작되었습니다!', 'success');
+      render();
+    }
+
+    function gbAnswerers(gb) {
+      if (gb.mode === 'team') return [gb.representatives?.A, gb.representatives?.B].filter(Boolean);
+      return partyState.members.map((m) => m.id).filter((id) => id !== gb.separateMcId);
+    }
+
+    function submitGoldenBellOption(questionId, memberId, optIdx) {
+      if (!memberId) return;
+      const gb = partyState.goldenBell;
+      if (gb.showAnswer) { showToast('이미 정답이 공개되었습니다.', 'warn'); return; }
+      if (!gb.playerAnswers[questionId]) gb.playerAnswers[questionId] = {};
+      if (gb.playerAnswers[questionId][memberId] !== undefined) {
+        showToast('제출한 답은 변경할 수 없습니다. (고정됨)', 'warn');
+        return;
+      }
+      gb.playerAnswers[questionId][memberId] = optIdx;
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function revealGoldenBell() {
+      const gb = partyState.goldenBell;
+      const q = gb.questions[gb.currentIdx];
+      if (!q || gb.showAnswer) return;
+      gb.scored = gb.scored || {};
+      if (!gb.scored[q.id]) {
+        gb.scored[q.id] = true;
+        const ans = gb.playerAnswers[q.id] || {};
+        Object.keys(ans).forEach((mid) => {
+          if (ans[mid] !== q.answerIndex) return;
+          if (gb.mode === 'team') {
+            const t = gb.teams.A.includes(mid) ? 'A' : (gb.teams.B.includes(mid) ? 'B' : '');
+            if (t) gb.scores[t] = (gb.scores[t] || 0) + q.points;
+          } else gb.scores[mid] = (gb.scores[mid] || 0) + q.points;
+        });
+      }
+      gb.showAnswer = true;
+      gb.timer.remainingSec = getRemainingSeconds(gb.timer);
+      gb.timer.running = false;
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function gbAutoRevealTick() {
+      if (session.role !== 'admin') return;
+      const gb = partyState.goldenBell;
+      if (!gb || gb.status !== 'playing' || gb.showAnswer) return;
+      const q = gb.questions[gb.currentIdx];
+      if (!q) return;
+      const ans = gb.playerAnswers[q.id] || {};
+      const need = gbAnswerers(gb);
+      const all = need.length > 0 && need.every((id) => ans[id] !== undefined);
+      const expired = gb.timer.running && getRemainingSeconds(gb.timer) <= 0;
+      if (all || expired) {
+        if (gbRevealQ !== q.id) { gbRevealQ = q.id; gbRevealAt = Date.now() + 3000; }
+        else if (Date.now() >= gbRevealAt) { gbRevealQ = ''; revealGoldenBell(); }
+      } else gbRevealQ = '';
+    }
+
+    function gbManualBlocked() {
+      const gb = partyState.goldenBell;
+      const q = gb.questions[gb.currentIdx];
+      gb.manualJudged = gb.manualJudged || {};
+      if (q && gb.manualJudged[q.id]) { showToast('이 문제는 이미 수기 점수가 반영되었습니다.', 'warn'); return true; }
+      if (q) gb.manualJudged[q.id] = true;
+      return false;
+    }
+
+    function manualJudgeGBTeam(teamKey, pts) {
+      const gb = partyState.goldenBell;
+      if (gbManualBlocked()) return;
+      gb.showAnswer = true;
+      gb.manualWinningTeam = teamKey;
+      gb.scores[teamKey] = (gb.scores[teamKey] || 0) + pts;
+      SyncEngine.broadcast(partyState);
+      showToast(`사회자 판정: ${teamKey}팀 정답! (+${pts}점)`, 'success');
+      render();
+    }
+
+    function manualJudgeGBSolo(memberId, pts) {
+      const gb = partyState.goldenBell;
+      if (gbManualBlocked()) return;
+      gb.showAnswer = true;
+      gb.scores[memberId] = (gb.scores[memberId] || 0) + pts;
+      SyncEngine.broadcast(partyState);
+      showToast(`사회자 정답 판정 완료! (+${pts}점)`, 'success');
+      render();
+    }
+
+    function nextGoldenBellQ() {
+      const gb = partyState.goldenBell;
+      if (!gb.showAnswer) { showToast('정답이 공개된 후에 다음 문제로 넘어갈 수 있습니다.', 'warn'); return; }
+      gb.currentIdx += 1;
+      gb.showAnswer = false;
+      gb.manualWinningTeam = '';
+      gb.timer = {
+        running: true,
+        startedAt: Date.now(),
+        durationSec: gb.timeLimitSec,
+        remainingSec: gb.timeLimitSec
+      };
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function finishGoldenBell() {
+      if (!partyState.goldenBell.showAnswer) { showToast('정답이 공개된 후에 최종 발표할 수 있습니다.', 'warn'); return; }
+      partyState.goldenBell.status = 'finished';
+      partyState.goldenBell.timer.running = false;
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function renderWinkGameView(me, isAdmin) {
+      const w = partyState.wink;
+      const cardClass = isAdmin ? 'admin-card rounded-2xl p-5' : 'party-card rounded-2xl p-5';
+      const maxWinkers = Math.max(1, Math.floor((partyState.members.length - 1) / 2));
+      const isWinker = me && w.winkers.includes(me.id);
+      const myCheckedRecord = me ? w.checkedBy?.[me.id] : null;
+
+      return `
+        <div class="space-y-4">
+          ${isAdmin ? `
+            <div class="${cardClass} space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base font-black text-slate-900">😉 윙크 게임 MC 설정</h2>
+                <button onclick="startWinkGame()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">
+                  ${w.status === 'idle' ? '▶️ 윙크 게임 시작' : '🔄 한 번 더'}
+                </button>
+              </div>
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label class="block font-bold mb-1">술래(윙커) 수 (최대 ${maxWinkers}명, 과반수 불가)</label>
+                  <input type="number" min="1" max="${maxWinkers}" value="${Math.min(w.winkerCount, maxWinkers)}" onchange="updateWinkCount(Number(this.value))" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-bold" />
+                </div>
+                <div>
+                  <label class="block font-bold mb-1">라운드 시간(초)</label>
+                  <input type="number" min="30" max="600" value="${w.roundSec}" onchange="partyState.wink.roundSec = Number(this.value); SyncEngine.broadcast(partyState);" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-bold" />
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="${cardClass} space-y-4 ${w.status === 'siren' ? 'animate-siren' : ''}">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-black ${isAdmin ? 'text-slate-900' : 'text-amber-300'}">😉 윙크 게임</h3>
+                <p class="text-xs opacity-75">생존자 카운트 감소(-1) & 비상비상 사이렌 개별 코드 확인</p>
+              </div>
+              <div data-timer-type="wink" class="font-mono text-xl font-black">
+                ${String(Math.floor(getRemainingSeconds(w.timer) / 60)).padStart(2, '0')}:${String(getRemainingSeconds(w.timer) % 60).padStart(2, '0')}
+              </div>
+            </div>
+
+            <div class="p-5 rounded-2xl ${isAdmin ? 'bg-slate-50 border border-slate-200' : 'bg-black/45 border border-amber-400/30'} text-center space-y-3">
+              <div class="text-xs font-bold opacity-75">현재 생존자 수</div>
+              <div class="text-5xl font-black ${isAdmin ? 'text-indigo-700' : 'text-amber-300'}">
+                ${w.aliveIds.length} <span class="text-lg font-bold">명</span>
+              </div>
+              ${w.status === 'playing' ? `
+                <button onclick="decrementWinkAlive()" class="px-6 py-3 rounded-2xl font-black text-sm ${isAdmin ? 'bg-slate-900 text-white' : 'party-gold-btn'}">
+                  생존자 수 -1
+                </button>
+              ` : ''}
+            </div>
+
+            ${!isAdmin && me && w.status !== 'idle' ? `
+              <button onclick="openWinkRoleCodeGate('${me.id}')" class="w-full py-2.5 rounded-xl bg-white/10 border border-amber-400/40 text-amber-200 text-xs font-extrabold">
+                🤫 내 비밀 역할 몰래 보기
+              </button>
+            ` : ''}
+
+            ${w.status === 'playing' ? `
+              <button onclick="triggerWinkSiren()" class="w-full py-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-black text-base shadow-lg">
+                🚨 비상비상 사이렌 울리기
+              </button>
+            ` : ''}
+
+            ${(w.status === 'siren' || w.status === 'sirenResult') ? `
+              <div class="p-3 rounded-xl ${isAdmin ? 'bg-slate-50 border border-slate-200' : 'bg-black/40 border border-white/10'} text-xs space-y-2">
+                <div class="font-extrabold">👥 사이렌 확인 현황 (${Object.keys(w.checkedBy || {}).length}/${partyState.members.length})</div>
+                <div class="flex flex-wrap gap-1.5">${partyState.members.map((m) => `<span class="px-2 py-1 rounded-full font-bold ${w.checkedBy?.[m.id] ? 'bg-emerald-500/25 text-emerald-500' : 'bg-slate-500/20 opacity-70'}">${w.checkedBy?.[m.id] ? '✅' : '⏳'} ${escapeHtml(m.name)}</span>`).join('')}</div>
+              </div>` : ''}
+
+            ${w.publicAnnouncement ? `
+              <div class="p-4 rounded-2xl bg-emerald-500 text-slate-950 text-center space-y-1 shadow-xl">
+                <div class="text-lg font-black">${escapeHtml(w.publicAnnouncement.title)}</div>
+                <div class="text-xs font-extrabold">${escapeHtml(w.publicAnnouncement.subtitle)}</div>
+              </div>
+            ` : ''}
+
+            ${(w.status === 'siren' || w.status === 'sirenResult' || w.status === 'ended') && !isAdmin && me ? `
+              <div class="p-4 rounded-2xl bg-black/55 border-2 border-rose-400/60 space-y-3">
+                <div class="text-sm font-black text-rose-300">🚨 비상비상 사이렌 — 윙커 지목 및 본인 코드 확인</div>
+                <p class="text-xs text-rose-100/80">
+                  의심되는 윙커를 지목한 뒤, <strong>본인의 4자리 참여코드</strong>를 입력하면 본인만 결과를 확인할 수 있습니다.
+                </p>
+
+                <div class="grid grid-cols-2 gap-2">
+                  ${partyState.members.filter((m) => m.id !== me.id).map((m) => {
+                    const picked = uiState.winkSelectedTargetId === m.id;
+                    return `
+                      <button
+                        type="button"
+                        ${myCheckedRecord ? 'disabled' : ''} onclick="uiState.winkSelectedTargetId='${m.id}'; render();"
+                        class="p-2.5 rounded-xl text-xs font-extrabold border ${picked ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-black/40 text-white border-white/20'}"
+                      >${picked ? '🎯 ' : ''}${escapeHtml(m.name)}</button>
+                    `;
+                  }).join('')}
+                </div>
+
+                <div class="flex gap-2">
+                  <input
+                    type="password"
+                    inputmode="numeric"
+                    maxlength="4"
+                    value="${escapeHtml(uiState.winkVerifyCodeInput)}"
+                    oninput="uiState.winkVerifyCodeInput = this.value"
+                    placeholder="내 4자리 코드 입력"
+                    class="flex-1 bg-[#1b050d] border border-amber-400/50 rounded-xl px-3 py-2.5 text-center font-mono text-base font-black text-amber-300"
+                  />
+                  <button
+                    ${myCheckedRecord ? 'disabled' : ''} onclick="verifyAndRevealWinkResult('${me.id}')"
+                    class="px-4 py-2.5 rounded-xl party-gold-btn text-xs"
+                  >코드 확인 & 결과 보기</button>
+                </div>
+
+                ${myCheckedRecord ? `
+                  <div class="p-4 rounded-2xl ${myCheckedRecord.isHit ? 'bg-emerald-600/30 border border-emerald-400 text-emerald-100' : 'bg-rose-600/30 border border-rose-400 text-rose-100'} text-center space-y-1">
+                    ${myCheckedRecord.isHit ? `
+                      <div class="text-base font-black text-emerald-300">🎉 윙커 적중! 참여자 승리!</div>
+                      <div class="text-xs">정확하게 윙커를 찾아냈습니다!</div>
+                    ` : `
+                      <div class="text-base font-black text-rose-300">💀 윙커가 아닙니다! 패배 — 벌주/벌칙 진행!</div>
+                      <div class="text-xs">오지목 패널티(벌주/벌칙)를 진행하세요. (확인 내역은 본인 외 비공개)</div>
+                    `}
+                  </div>
+                ` : ''}
+              </div>
+            ` : ''}
+
+            ${isAdmin && w.status === 'siren' ? `<button onclick="finishWinkSirenRound()" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">📣 결과 먼저 공개 (미확인자 제외)</button>` : ''}
+            ${isAdmin && w.status === 'sirenResult' ? `<div class="flex gap-2"><button onclick="resumeWinkGame()" class="flex-1 py-3 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">▶ 게임 계속 진행</button><button onclick="endWinkRound()" class="flex-1 py-3 rounded-xl bg-slate-900 text-white text-xs font-extrabold">🏁 라운드 종료</button></div>` : ''}
+            ${!isAdmin && me && w.status === 'sirenResult' ? `<div class="text-center text-xs opacity-75">결과를 확인했다면 MC가 게임을 계속 진행합니다.</div>` : ''}
+            ${!isAdmin && me && w.status === 'ended' ? `<button onclick="startWinkGame()" class="w-full py-3 rounded-xl party-gold-btn text-sm">🔄 한 번 더 (같은 규칙으로 새 게임)</button>` : ''}
+
+            ${isAdmin && w.status !== 'idle' ? `
+              <div class="flex gap-2">
+                <button onclick="startWinkGame()" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">🔄 한 번 더 플레이</button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function updateWinkCount(v) {
+      const maxW = Math.max(1, Math.floor((partyState.members.length - 1) / 2));
+      if (v > maxW) showToast(`술래 수는 전체 인원의 과반수 미만(최대 ${maxW}명)이어야 합니다.`, 'error');
+      partyState.wink.winkerCount = Math.max(1, Math.min(v, maxW));
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function startWinkGame() {
+      const shuffled = [...partyState.members].sort(() => Math.random() - 0.5);
+      partyState.wink.winkers = shuffled.slice(0, partyState.wink.winkerCount).map((m) => m.id);
+      partyState.wink.aliveIds = partyState.members.map((m) => m.id);
+      partyState.wink.status = 'playing';
+      partyState.wink.sirenVotes = {};
+      partyState.wink.checkedBy = {};
+      partyState.wink.publicAnnouncement = null;
+      partyState.wink.timer = {
+        running: true,
+        startedAt: Date.now(),
+        durationSec: partyState.wink.roundSec,
+        remainingSec: partyState.wink.roundSec
+      };
+      uiState.winkSelectedTargetId = '';
+      uiState.winkVerifyCodeInput = '';
+      SyncEngine.broadcast(partyState);
+      showToast('😉 윙크 게임이 시작되었습니다!', 'success');
+      render();
+    }
+
+    function openSecretWinkRoleModal(name, isWinker) {
+      openModal(`
+        <div class="text-center space-y-4">
+          <div class="text-xs opacity-75">${name}님의 비밀 역할</div>
+          <div class="text-4xl">${isWinker ? '😉' : '😇'}</div>
+          <h3 class="text-xl font-black ${isWinker ? 'text-rose-400' : 'text-emerald-300'}">
+            ${isWinker ? '당신은 술래(윙커)입니다!' : '당신은 시민입니다!'}
+          </h3>
+          <button onclick="closeModal()" class="w-full py-3 rounded-xl party-gold-btn text-sm">확인 완료</button>
+        </div>
+      `);
+    }
+
+    function decrementWinkAlive() {
+      const w = partyState.wink;
+      if (w.aliveIds.length <= 1) return;
+      w.aliveIds.pop();
+      if (w.aliveIds.length <= 1) {
+        w.status = 'ended';
+        w.timer.running = false;
+        w.publicAnnouncement = {
+          title: '🏆 최후 1인 생존! 윙커 승리!',
+          subtitle: '라운드가 종료되었습니다.'
+        };
+      }
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function triggerWinkSiren() {
+      partyState.wink.timer.remainingSec = getRemainingSeconds(partyState.wink.timer);
+      partyState.wink.status = 'siren';
+      partyState.wink.timer.running = false;
+      partyState.wink.sirenVotes = {};
+      partyState.wink.checkedBy = {};
+      partyState.wink.publicAnnouncement = null;
+      uiState.winkSelectedTargetId = '';
+      uiState.winkVerifyCodeInput = '';
+      playSirenSound();
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function openWinkRoleCodeGate(mid) {
+      openModal(`
+        <div class="text-center space-y-4">
+          <div class="text-4xl">🔒</div>
+          <h3 class="text-lg font-black text-amber-300">본인 확인</h3>
+          <p class="text-xs opacity-75">본인의 4자리 참여코드를 입력해야 비밀 역할을 볼 수 있습니다.</p>
+          <input id="winkRoleCode" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter') submitWinkRoleCode('${mid}')" class="w-full bg-[#1b050d] border border-amber-400/50 rounded-xl py-3 text-center text-2xl tracking-[0.5em] font-black text-amber-300" />
+          <div class="flex gap-2">
+            <button onclick="closeModal()" class="flex-1 py-3 rounded-xl bg-white/10 text-sm font-bold">취소</button>
+            <button onclick="submitWinkRoleCode('${mid}')" class="flex-1 py-3 rounded-xl party-gold-btn text-sm">확인</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function submitWinkRoleCode(mid) {
+      const m = partyState.members.find((x) => x.id === mid);
+      const v = (document.getElementById('winkRoleCode')?.value || '').trim();
+      if (!m || v !== m.code) { showToast('참여코드가 일치하지 않습니다.', 'error'); return; }
+      closeModal();
+      openSecretWinkRoleModal(escapeHtml(m.name), partyState.wink.winkers.includes(m.id));
+    }
+
+    function finishWinkSirenRound() {
+      const w = partyState.wink;
+      const total = partyState.members.length;
+      const done = Object.values(w.checkedBy || {});
+      const hits = done.filter((c) => c.isHit).length;
+      w.status = 'sirenResult';
+      w.publicAnnouncement = {
+        title: hits > 0 ? `🎉 사이렌 결과: ${done.length}명 중 ${hits}명이 윙커 적중!` : `💀 사이렌 결과: ${done.length}명 중 적중자 없음`,
+        subtitle: `확인 ${done.length}/${total}명 · 각자 결과를 확인한 뒤 MC가 게임을 이어갑니다.`
+      };
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function resumeWinkGame() {
+      const w = partyState.wink;
+      w.status = 'playing';
+      w.checkedBy = {};
+      w.sirenVotes = {};
+      w.publicAnnouncement = null;
+      w.timer = { running: true, startedAt: Date.now(), durationSec: Math.max(10, w.timer.remainingSec || w.roundSec), remainingSec: w.timer.remainingSec || w.roundSec };
+      uiState.winkSelectedTargetId = '';
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function endWinkRound() {
+      partyState.wink.status = 'ended';
+      partyState.wink.publicAnnouncement = { title: '🏁 라운드 종료', subtitle: '"한 번 더"로 새 게임을 시작할 수 있습니다.' };
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function verifyAndRevealWinkResult(memberId) {
+      const me = partyState.members.find((m) => m.id === memberId);
+      if (!me) return;
+      if (partyState.wink.checkedBy?.[memberId]) { showToast('이미 확인을 완료했습니다.', 'warn'); return; }
+      if (!uiState.winkSelectedTargetId) {
+        showToast('윙커로 의심되는 대상을 먼저 선택해 주세요.', 'warn');
+        return;
+      }
+      if ((uiState.winkVerifyCodeInput || '').trim() !== me.code) {
+        showToast('본인의 4자리 참여코드가 일치하지 않습니다.', 'error');
+        return;
+      }
+
+      const isHit = partyState.wink.winkers.includes(uiState.winkSelectedTargetId);
+      partyState.wink.sirenVotes[memberId] = uiState.winkSelectedTargetId;
+
+      partyState.wink.checkedBy[memberId] = {
+        targetId: uiState.winkSelectedTargetId,
+        isHit,
+        checkedAt: Date.now()
+      };
+
+      if (partyState.members.every((m) => partyState.wink.checkedBy[m.id])) { finishWinkSirenRound(); return; }
+
+      uiState.winkVerifyCodeInput = '';
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function renderMafiaGameView(me, isAdmin) {
+      const mf = partyState.mafia;
+      const cardClass = isAdmin ? 'admin-card rounded-2xl p-5' : 'party-card rounded-2xl p-5';
+      const maxMafia = Math.max(1, Math.floor((partyState.members.length - 1) / 2));
+      const myRole = me ? mf.roles[me.id] : null;
+      const isAlive = me ? mf.aliveIds.includes(me.id) : false;
+      const isOddDay = mf.dayNumber % 2 === 1;
+
+      const roleTextMap = {
+        mafia: '마피아',
+        doctor: '의사',
+        police: '경찰',
+        citizen: '시민'
+      };
+
+      return `
+        <div class="space-y-4">
+          ${isAdmin ? `
+            <div class="${cardClass} space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-base font-black text-slate-900">🕵️ 마피아 게임 MC 설정</h2>
+                <button onclick="startMafiaGame()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold">
+                  ${mf.status === 'idle' ? '▶️ 마피아 시작' : '🔄 한 번 더'}
+                </button>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                <div>
+                  <label class="block font-bold mb-1">마피아 수 (최대 ${maxMafia})</label>
+                  <input type="number" min="1" max="${maxMafia}" value="${Math.min(mf.mafiaCount, maxMafia)}" onchange="updateMafiaCount(Number(this.value))" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 font-bold" />
+                </div>
+                <div>
+                  <label class="block font-bold mb-1">낮 시간(초)</label>
+                  <input type="number" min="20" max="600" value="${mf.daySec}" onchange="partyState.mafia.daySec = Number(this.value); SyncEngine.broadcast(partyState);" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 font-bold" />
+                </div>
+                <label class="flex items-center gap-1.5 font-bold pt-5 cursor-pointer">
+                  <input type="checkbox" ${mf.useDoctor ? 'checked' : ''} onchange="partyState.mafia.useDoctor = this.checked; SyncEngine.broadcast(partyState);" /> 의사 포함
+                </label>
+                <label class="flex items-center gap-1.5 font-bold pt-5 cursor-pointer">
+                  <input type="checkbox" ${mf.usePolice ? 'checked' : ''} onchange="partyState.mafia.usePolice = this.checked; SyncEngine.broadcast(partyState);" /> 경찰 포함
+                </label>
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="${cardClass} space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <span class="px-2.5 py-1 rounded-full text-xs font-extrabold ${
+                  mf.status === 'night'
+                    ? 'bg-indigo-950 text-indigo-200 border border-indigo-400/30'
+                    : mf.status === 'day'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-slate-500/20'
+                }">
+                  ${mf.status === 'idle' ? '대기 중' : mf.status === 'night' ? `🌙 ${mf.dayNumber}일차 밤` : mf.status === 'day' ? `☀️ ${mf.dayNumber}일차 낮 (${isOddDay ? '홀수 낮' : '짝수 낮'})` : '🏁 게임 종료'}
+                </span>
+                <div class="text-xs opacity-75 mt-1">생존 인원: ${mf.aliveIds.length}명</div>
+              </div>
+              <div data-timer-type="mafia" class="font-mono text-xl font-black">
+                ${String(Math.floor(getRemainingSeconds(mf.timer) / 60)).padStart(2, '0')}:${String(getRemainingSeconds(mf.timer) % 60).padStart(2, '0')}
+              </div>
+            </div>
+
+            ${!isAdmin && me && mf.status !== 'idle' ? `
+              <div class="p-4 rounded-2xl bg-black/45 border border-amber-400/30 space-y-3">
+                <button onclick="openSecretMafiaRoleModal('${escapeHtml(me.name)}', '${roleTextMap[myRole] || '시민'}')" class="w-full py-2.5 rounded-xl party-gold-btn text-xs">
+                  🤫 내 비밀 직업 보기
+                </button>
+
+                ${mf.status === 'night' && isAlive ? renderMafiaNightActionUI(me, myRole) : ''}
+                ${mf.status === 'night' && !isAlive ? `<p class="text-xs text-rose-300">현재 밤 페이즈 진행 중입니다.</p>` : ''}
+              </div>
+            ` : ''}
+
+            ${mf.status === 'day' ? `
+              <div class="p-4 rounded-2xl ${isAdmin ? 'bg-amber-50 border border-amber-200' : 'bg-black/45 border border-amber-400/30'} space-y-3 text-xs">
+                <div class="font-black text-sm">
+                  ${isOddDay
+                    ? `☀️ ${mf.dayNumber}일차 [홀수 낮]: 비의심자를 추린 뒤 처형 1명 선택`
+                    : `☀️ ${mf.dayNumber}일차 [짝수 낮]: 의심자 지목 및 처형 찬반`}
+                </div>
+
+                ${isAdmin ? `
+                  ${isOddDay ? `
+                    <div class="space-y-2">
+                      <div class="font-bold">1. 비의심자(면제) 선택</div>
+                      <div class="flex flex-wrap gap-1.5">
+                        ${mf.aliveIds.map((id) => {
+                          const m = partyState.members.find((x) => x.id === id);
+                          const exempt = mf.dayPhase.nonSuspectIds.includes(id);
+                          return `
+                            <button onclick="toggleMafiaExempt('${id}')" class="px-3 py-1.5 rounded-lg font-bold border ${exempt ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 border-slate-300'}">
+                              ${exempt ? '면제: ' : ''}${escapeHtml(m?.name || '')}
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+
+                      <div class="font-bold pt-2">2. 처형 대상 1명 선택 (직업 비공개)</div>
+                      <div class="flex flex-wrap gap-1.5">
+                        ${mf.aliveIds.filter((id) => !mf.dayPhase.nonSuspectIds.includes(id)).map((id) => {
+                          const m = partyState.members.find((x) => x.id === id);
+                          return `
+                            <button onclick="executeMafiaDayTarget('${id}')" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white font-extrabold">
+                              ${escapeHtml(m?.name || '')} 처형
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+                    </div>
+                  ` : `
+                    <div class="space-y-2.5">
+                      <select onchange="partyState.mafia.dayPhase.executeTargetId = this.value; SyncEngine.broadcast(partyState); render();" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 font-bold">
+                        <option value="">처형 의심자 선택</option>
+                        ${mf.aliveIds.map((id) => {
+                          const m = partyState.members.find((x) => x.id === id);
+                          return `<option value="${id}" ${mf.dayPhase.executeTargetId === id ? 'selected' : ''}>${escapeHtml(m?.name || '')}</option>`;
+                        }).join('')}
+                      </select>
+                      <div class="grid grid-cols-2 gap-2">
+                        <div class="p-2.5 rounded-xl bg-white border flex items-center justify-between">
+                          <span class="font-bold">찬성: ${mf.dayPhase.yesVotes}</span>
+                          <button onclick="partyState.mafia.dayPhase.yesVotes++; SyncEngine.broadcast(partyState); render();" class="px-2.5 py-1 rounded bg-rose-600 text-white font-bold">+1</button>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-white border flex items-center justify-between">
+                          <span class="font-bold">반대: ${mf.dayPhase.noVotes}</span>
+                          <button onclick="partyState.mafia.dayPhase.noVotes++; SyncEngine.broadcast(partyState); render();" class="px-2.5 py-1 rounded bg-slate-700 text-white font-bold">+1</button>
+                        </div>
+                      </div>
+                      <button onclick="resolveMafiaEvenDay()" class="w-full py-2.5 rounded-xl bg-slate-900 text-white font-extrabold">
+                        찬반 확정 및 다음 밤 진행
+                      </button>
+                    </div>
+                  `}
+                ` : `
+                  <p class="opacity-80">낮 토론 및 처형 진행 중입니다. 사망·처형 시 직업은 공개되지 않습니다.</p>
+                `}
+              </div>
+            ` : ''}
+
+            <div class="space-y-1.5">
+              <div class="text-xs font-extrabold">참가자 현황</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${partyState.members.map((m) => {
+                  const alive = mf.aliveIds.includes(m.id);
+                  return `
+                    <span class="px-3 py-1.5 rounded-xl text-xs font-bold ${
+                      alive
+                        ? (isAdmin ? 'bg-slate-100 text-slate-900 border border-slate-300' : 'bg-white/10 text-white border border-white/15')
+                        : 'opacity-40 line-through bg-slate-500/20'
+                    }">
+                      ${escapeHtml(m.name)}
+                    </span>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            ${(mf.logs || []).length > 0 ? `
+              <div class="p-3 rounded-xl ${isAdmin ? 'bg-slate-50 border border-slate-200' : 'bg-black/35 border border-white/10'} space-y-1 text-xs">
+                <div class="font-bold opacity-75">진행 안내</div>
+                ${mf.logs.map((l) => `<div>• ${escapeHtml(l)}</div>`).join('')}
+              </div>
+            ` : ''}
+
+            ${mf.status === 'ended' ? `
+              <div class="p-5 rounded-2xl bg-amber-400 text-slate-950 text-center space-y-2">
+                <div class="text-xl font-black">
+                  ${mf.winner === 'citizen' ? '🎉 시민팀 승리!' : '🔪 마피아팀 승리!'}
+                </div>
+                <div class="text-xs font-bold">
+                  최종 직업 공개: ${partyState.members.map((m) => `${m.name}(${roleTextMap[mf.roles[m.id]] || '시민'})`).join(' · ')}
+                </div>
+                ${isAdmin ? `<button onclick="startMafiaGame()" class="mt-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">🔄 한 번 더</button>` : ''}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMafiaNightActionUI(me, myRole) {
+      const mf = partyState.mafia;
+      if (mf.nightActions.submittedBy?.[me.id]) {
+        return `<div class="text-xs text-emerald-300 font-bold">✅ 밤 행동 제출 완료 (모두 완료 시 낮으로 자동 전환됩니다)</div>`;
+      }
+
+      const candidates = mf.aliveIds.filter((id) => myRole === 'doctor' ? true : id !== me.id);
+      const prompt = myRole === 'mafia'
+        ? '밤 행동: 대상 1명을 선택하세요.'
+        : myRole === 'doctor'
+          ? '밤 행동: 대상 1명을 선택하세요.'
+          : myRole === 'police'
+            ? '밤 행동: 조사할 대상 1명을 선택하세요.'
+            : '밤 행동: 확인 완료 버튼을 눌러주세요.';
+
+      return `
+        <div class="space-y-2 pt-2 border-t border-white/10">
+          <div class="text-xs font-bold text-amber-200">${prompt}</div>
+          ${myRole === 'citizen' ? `
+            <button onclick="submitMafiaNightAction('${me.id}', 'citizen', '')" class="w-full py-2.5 rounded-xl party-gold-btn text-xs">
+              밤 확인 완료
+            </button>
+          ` : `
+            <div class="grid grid-cols-2 gap-1.5">
+              ${candidates.map((cid) => {
+                const t = partyState.members.find((x) => x.id === cid);
+                return `
+                  <button onclick="submitMafiaNightAction('${me.id}', '${myRole}', '${cid}')" class="p-2.5 rounded-xl bg-black/50 hover:bg-amber-400 hover:text-slate-950 border border-amber-400/30 text-xs font-bold">
+                    ${escapeHtml(t?.name || '')}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function submitMafiaNightAction(memberId, role, targetId) {
+      const mf = partyState.mafia;
+      if (role === 'mafia') mf.nightActions.mafiaTarget = targetId;
+      if (role === 'doctor') mf.nightActions.doctorTarget = targetId;
+      if (role === 'police') {
+        mf.nightActions.policeTarget = targetId;
+        const isMafia = mf.roles[targetId] === 'mafia';
+        const targetName = partyState.members.find((m) => m.id === targetId)?.name || '';
+        openModal(`
+          <div class="text-center space-y-4">
+            <div class="text-3xl">🔍</div>
+            <h3 class="text-lg font-black text-amber-300">조사 결과</h3>
+            <p class="text-sm font-bold">${escapeHtml(targetName)}님은 ${isMafia ? '마피아입니다.' : '마피아가 아닙니다.'}</p>
+            <button onclick="closeModal()" class="w-full py-3 rounded-xl party-gold-btn text-xs">확인</button>
+          </div>
+        `);
+      }
+
+      mf.nightActions.submittedBy[memberId] = true;
+
+      const allAliveSubmitted = mf.aliveIds.every((aid) => Boolean(mf.nightActions.submittedBy?.[aid]));
+      if (allAliveSubmitted) {
+        advanceMafiaNightToDayAuto();
+        showToast(`🌙 밤 행동이 모두 완료되어 ${partyState.mafia.dayNumber}일차 낮으로 자동 전환되었습니다!`, 'success');
+      } else {
+        SyncEngine.broadcast(partyState);
+        showToast('밤 행동이 기록되었습니다.', 'success');
+      }
+      render();
+    }
+
+    function advanceMafiaNightToDayAuto() {
+      const mf = partyState.mafia;
+      const { mafiaTarget, doctorTarget } = mf.nightActions;
+
+      if (mafiaTarget && mafiaTarget !== doctorTarget) {
+        mf.aliveIds = mf.aliveIds.filter((id) => id !== mafiaTarget);
+        const deadName = partyState.members.find((m) => m.id === mafiaTarget)?.name || '';
+        mf.logs.unshift(`${mf.dayNumber}일차 아침: ${deadName}님이 탈락했습니다.`);
+      } else {
+        mf.logs.unshift(`${mf.dayNumber}일차 아침: 탈락자가 발생하지 않았습니다.`);
+      }
+
+      if (checkMafiaEndCondition()) {
+        SyncEngine.broadcast(partyState);
+        return;
+      }
+
+      mf.status = 'day';
+      mf.dayPhase = { nonSuspectIds: [], executeTargetId: '', yesVotes: 0, noVotes: 0 };
+      mf.timer = {
+        running: true,
+        startedAt: Date.now(),
+        durationSec: mf.daySec,
+        remainingSec: mf.daySec
+      };
+      SyncEngine.broadcast(partyState);
+    }
+
+    function openSecretMafiaRoleModal(name, roleLabel) {
+      openModal(`
+        <div class="text-center space-y-4">
+          <div class="text-xs opacity-75">${name}님의 비밀 직업</div>
+          <div class="text-3xl font-black text-amber-300 py-2">${escapeHtml(roleLabel)}</div>
+          <button onclick="closeModal()" class="w-full py-3 rounded-xl party-gold-btn text-sm">확인 (가리기)</button>
+        </div>
+      `);
+    }
+
+    function updateMafiaCount(v) {
+      const maxM = Math.max(1, Math.floor((partyState.members.length - 1) / 2));
+      if (v > maxM) showToast(`마피아 수는 전체 인원의 절반 미만(최대 ${maxM}명)이어야 합니다.`, 'error');
+      partyState.mafia.mafiaCount = Math.max(1, Math.min(v, maxM));
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function startMafiaGame() {
+      const mf = partyState.mafia;
+      const shuffled = [...partyState.members].sort(() => Math.random() - 0.5);
+      const roles = {};
+      let i = 0;
+      for (let c = 0; c < mf.mafiaCount && i < shuffled.length; c++, i++) roles[shuffled[i].id] = 'mafia';
+      if (mf.useDoctor && i < shuffled.length) { roles[shuffled[i].id] = 'doctor'; i++; }
+      if (mf.usePolice && i < shuffled.length) { roles[shuffled[i].id] = 'police'; i++; }
+      while (i < shuffled.length) { roles[shuffled[i].id] = 'citizen'; i++; }
+
+      mf.roles = roles;
+      mf.aliveIds = partyState.members.map((m) => m.id);
+      mf.dayNumber = 1;
+      mf.status = 'night';
+      mf.nightActions = { mafiaTarget: '', doctorTarget: '', policeTarget: '', submittedBy: {} };
+      mf.dayPhase = { nonSuspectIds: [], executeTargetId: '', yesVotes: 0, noVotes: 0 };
+      mf.logs = ['1일차 밤이 시작되었습니다.'];
+      mf.winner = '';
+      mf.timer = { running: false, startedAt: 0, durationSec: mf.daySec, remainingSec: mf.daySec };
+
+      SyncEngine.broadcast(partyState);
+      showToast('🕵️ 마피아 게임이 시작되었습니다!', 'success');
+      render();
+    }
+
+    function toggleMafiaExempt(id) {
+      const arr = partyState.mafia.dayPhase.nonSuspectIds;
+      partyState.mafia.dayPhase.nonSuspectIds = arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id];
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function executeMafiaDayTarget(targetId) {
+      const mf = partyState.mafia;
+      mf.aliveIds = mf.aliveIds.filter((id) => id !== targetId);
+      const name = partyState.members.find((m) => m.id === targetId)?.name || '';
+      mf.logs.unshift(`${mf.dayNumber}일차 낮 투표로 ${name}님이 탈락했습니다.`);
+
+      if (!checkMafiaEndCondition()) {
+        mf.dayNumber += 1;
+        mf.status = 'night';
+        mf.nightActions = { mafiaTarget: '', doctorTarget: '', policeTarget: '', submittedBy: {} };
+        mf.timer.running = false;
+      }
+      SyncEngine.broadcast(partyState);
+      render();
+    }
+
+    function resolveMafiaEvenDay() {
+      const mf = partyState.mafia;
+      const { executeTargetId, yesVotes, noVotes } = mf.dayPhase;
+      if (executeTargetId && yesVotes > noVotes) {
+        executeMafiaDayTarget(executeTargetId);
+      } else {
+        mf.logs.unshift(`${mf.dayNumber}일차 낮 투표 결과 탈락자가 없습니다.`);
+        mf.dayNumber += 1;
+        mf.status = 'night';
+        mf.nightActions = { mafiaTarget: '', doctorTarget: '', policeTarget: '', submittedBy: {} };
+        mf.timer.running = false;
+        SyncEngine.broadcast(partyState);
+        render();
+      }
+    }
+
+    function checkMafiaEndCondition() {
+      const mf = partyState.mafia;
+      const aliveMafia = mf.aliveIds.filter((id) => mf.roles[id] === 'mafia').length;
+      const aliveOther = mf.aliveIds.length - aliveMafia;
+      if (aliveMafia === 0) {
+        mf.status = 'ended';
+        mf.winner = 'citizen';
+        mf.timer.running = false;
+        return true;
+      }
+      if (aliveMafia >= aliveOther) {
+        mf.status = 'ended';
+        mf.winner = 'mafia';
+        mf.timer.running = false;
+        return true;
+      }
+      return false;
+    }
+
+    function bootstrapApp() {
+      partyState = { ...buildDefaultPartyRulesFallback(), updatedAt: Date.now() };
+
+      try {
+        const savedSess = sessionStorage.getItem(SESSION_STORAGE_KEY);
+        if (savedSess) {
+          const parsedSess = JSON.parse(savedSess);
+          if (parsedSess && (parsedSess.role === 'admin' || (parsedSess.role === 'player' && partyState.members.some((m) => m.id === parsedSess.uid)))) {
+            session = parsedSess;
+          }
+        }
+      } catch (_) {}
+
+      SyncEngine.init();
+
+      setInterval(gbAutoRevealTick, 500);
+      setInterval(() => {
+        if (!session.role) return;
+        if (partyState.goldenBell?.timer?.running || partyState.wink?.timer?.running || partyState.mafia?.timer?.running) {
+          updateLocalTimerDOM();
+        }
+      }, 300);
+
+      render();
+    }
+
+    window.addEventListener('DOMContentLoaded', bootstrapApp);
+  </script>
+</body>
+</html>
